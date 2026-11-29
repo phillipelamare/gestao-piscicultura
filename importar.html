@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importar backup do Meu Pescado</title>
+<style>
+body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;background:#f3f6f9;color:#14212e}
+header{background:#0b4f8a;color:#fff;padding:14px 18px}header b{font-size:18px}
+main{max-width:760px;margin:0 auto;padding:18px}
+.c{background:#fff;border:1px solid #d5dee7;border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:13px;font-weight:600;color:#5d6b78;margin:10px 0 4px}
+input{width:100%;box-sizing:border-box;border:1px solid #b9c7d4;border-radius:8px;padding:10px;font-size:15px}
+button{margin-top:14px;border:0;border-radius:9px;padding:11px 18px;font-weight:700;color:#fff;background:#0b4f8a;font-size:15px;cursor:pointer}
+button:disabled{background:#9aa8b5}
+#log{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:#0f1d2b;color:#cfe3f7;border-radius:10px;padding:12px;max-height:50vh;overflow:auto}
+.barra{height:12px;background:#e1e8ef;border-radius:6px;overflow:hidden;margin-top:10px}.barra i{display:block;height:100%;width:0;background:#1f9d55}
+</style>
+</head>
+<body>
+<header><b>FJK · Gestão Piscicultura</b><br><small>Importação do backup do Meu Pescado para o Supabase</small></header>
+<main>
+<div class="c">
+  <p style="margin-top:0">Use este arquivo uma única vez, depois de criar o banco com o <b>schema.sql</b>. Pode ser repetido sem duplicar nada: cada registro é gravado pelo mesmo código do Meu Pescado.</p>
+  <label>URL do projeto Supabase</label><input id="url" placeholder="https://xxxxxxxx.supabase.co">
+  <label>Chave pública (anon public / publishable)</label><input id="key" placeholder="eyJ... ou sb_publishable_...">
+  <label>E-mail do usuário do sistema</label><input id="em" type="email" autocomplete="username">
+  <label>Senha</label><input id="pw" type="password" autocomplete="current-password">
+  <label>Arquivo de backup (backup_meupescado_fazenda_paraiso.json.gz ou .json)</label><input id="arq" type="file" accept=".json,.gz,application/json,application/gzip">
+  <button id="ir">Importar</button>
+  <div class="barra"><i id="pb"></i></div>
+</div>
+<div class="c"><div id="log">Aguardando…</div></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const log=t=>{const l=$('#log');l.textContent+=(l.textContent==='Aguardando…'?'':'\n')+t;l.scrollTop=l.scrollHeight;l.textContent=l.textContent.replace(/^Aguardando…\n?/,'')};
+try{const c=JSON.parse(localStorage.getItem('gp_imp')||'{}');$('#url').value=c.url||'';$('#key').value=c.key||'';$('#em').value=c.em||''}catch(e){}
+
+/* tabelas que não são importadas (registros internos do Meu Pescado) */
+const IGNORAR=['registros_usuario','relatorio','relatoriofilho','logaltera__es','pol_tica_de_privacidade','log_nfs','empresa_adm'];
+
+function preparar(dados){
+  const idx=t=>{const m=new Map();(dados[t]||[]).forEach(r=>m.set(r._id,r));return m};
+  const ativ=idx('atividades'),ce=idx('controleestoque'),cus=idx('custos2');
+  const first=v=>Array.isArray(v)?v[0]:v;
+  const out=[];
+  for(const tipo of Object.keys(dados)){
+    if(IGNORAR.includes(tipo))continue;
+    const destino=tipo==='fazenda'?'config':tipo;
+    for(const r0 of dados[tipo]){
+      let r=Object.assign({},r0);
+      if(tipo==='fazenda'){r={_id:'fazenda',nome:(r0.nome||'').trim(),cidade:r0.cidade,uf:r0.uf,cnpj_cpf:r0.cnpj_cpf,meupescado_id:r0._id}}
+      if(tipo==='user'){r={_id:r0._id,nome:(r0.nome||'').trim(),os_tipo_usuario:r0.os_tipo_usuario,telefone:r0.telefone,email:(r0.authentication&&r0.authentication.email&&r0.authentication.email.email)||'',ativo:r0.ativo,excluido:r0.excluido}}
+      /* nutrição, calagem e despesca: data, lote, tanque e produto vêm do manejo (atividade) e do controle de estoque */
+      if(['nutri__o','calcario','despesca'].includes(tipo)){
+        const a=ativ.get(first(r.fk_atividade));
+        if(a){r.data=r.data||a.data_realizacao;r.fk_lote=r.fk_lote||a.fk_lote;r.fk_tanque=r.fk_tanque||a.fk_tanque;r.fk_responsavel=first(a.fk_responsavel);if(a.observacao&&!r.observacoes)r.observacoes=a.observacao}
+        const ces=(Array.isArray(r.fk_controle_estoque)?r.fk_controle_estoque:[r.fk_controle_estoque]).map(id=>ce.get(id)).filter(Boolean);
+        if(ces.length){r.fk_estoque=r.fk_estoque||ces[0].fk_estoque;r.valor_total=ces.reduce((s,c)=>s+(+c.valor_total||0),0)}
+        else{const cs=(Array.isArray(r.fk_custo)?r.fk_custo:[r.fk_custo]).map(id=>cus.get(id)).filter(Boolean);if(cs.length){r.valor_total=cs.reduce((s,c)=>s+(+c.valor_total||0),0);r.fk_estoque=r.fk_estoque||cs[0].fk_estoque}}
+      }
+      if(tipo==='mortalidade'||tipo==='pesagem'||tipo==='analiseagua'||tipo==='transferencia_tanque'){const a=ativ.get(first(r.fk_atividade));if(a&&!r.fk_tanque)r.fk_tanque=a.fk_tanque;if(a&&!r.data)r.data=a.data_realizacao}
+      if(tipo==='mortalidade'&&r.fk_lote&&!r.fk_tanque){const l=(dados.lote||[]).find(x=>x._id===r.fk_lote);if(l)r.fk_tanque=l.fk_tanque}
+      if(tipo==='atividades'&&!r.data)r.data=r.data_realizacao;
+      if(tipo==='controleestoque'&&!r.data)r.data=r['Created Date'];
+      if(tipo==='lote'&&typeof r.nome_lote==='string')r.nome_lote=r.nome_lote.trim();
+      if(tipo==='parametrosanaliseagua')r._id='par';
+      out.push({tipo:destino,id:String(r._id),dados:r,excluido:!!r.excluido,atualizado_em:r['Modified Date']||new Date().toISOString(),atualizado_por:'importação Meu Pescado'});
+    }
+  }
+  return out;
+}
+
+$('#ir').onclick=async()=>{
+  const url=$('#url').value.trim(),key=$('#key').value.trim(),f=$('#arq').files[0],em=$('#em').value.trim(),pw=$('#pw').value;
+  if(!url||!key||!f||!em||!pw){log('Informe a URL, a chave, o e-mail, a senha e o arquivo de backup.');return}
+  try{localStorage.setItem('gp_imp',JSON.stringify({url,key,em}))}catch(e){}
+  $('#ir').disabled=true;log('Lendo o arquivo ('+(f.size/1e6).toFixed(1)+' MB)…');
+  try{
+    let texto;
+    if(/\.gz$/i.test(f.name)){log('Descompactando…');texto=await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text()}else texto=await f.text();
+    const pkg=JSON.parse(texto);const dados=pkg.dados||pkg;
+    log('Origem: '+(pkg.origem||'—')+' · gerado em '+(pkg.gerado_em||'—'));
+    Object.keys(dados).forEach(t=>log('  '+t+': '+dados[t].length));
+    const linhas=preparar(dados);log('Registros a gravar: '+linhas.length.toLocaleString('pt-BR'));
+    const sb=supabase.createClient(url,key,{auth:{persistSession:false}});
+    {const{error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)throw new Error('login recusado ('+error.message+')');log('Login ok: '+em)}
+    let ok=0;const T=500;
+    for(let i=0;i<linhas.length;i+=T){
+      const lote=linhas.slice(i,i+T);let tent=0;
+      while(true){const{error}=await sb.from('registros').upsert(lote,{onConflict:'tipo,id'});if(!error)break;if(++tent>=4)throw new Error(error.message);await new Promise(r=>setTimeout(r,2000*tent))}
+      ok+=lote.length;$('#pb').style.width=(ok/linhas.length*100).toFixed(1)+'%';
+      if((i/T)%10===0)log('Gravados '+ok.toLocaleString('pt-BR')+' de '+linhas.length.toLocaleString('pt-BR'));
+    }
+    log('Conferindo totais no banco…');
+    const tipos=[...new Set(linhas.map(l=>l.tipo))];
+    for(const t of tipos){const{count}=await sb.from('registros').select('id',{count:'exact',head:true}).eq('tipo',t);const esp=linhas.filter(l=>l.tipo===t).length;log('  '+t+': '+count+' no banco / '+esp+' no backup'+(count>=esp?' ✓':' ✗'))}
+    log('Importação concluída: '+ok.toLocaleString('pt-BR')+' registros.');
+  }catch(e){log('ERRO: '+e.message)}
+  $('#ir').disabled=false;
+};
+}
+</script>
+</body>
+</html>
