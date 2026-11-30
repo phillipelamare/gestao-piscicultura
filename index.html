@@ -780,6 +780,7 @@ const geoTanque=t=>Array.isArray(t.contorno)&&t.contorno.length>=3?t.contorno:MA
 function carregarMapLibre(){if(window.maplibregl)return Promise.resolve();if(carregarMapLibre.p)return carregarMapLibre.p;
  carregarMapLibre.p=new Promise((ok,er)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';document.head.appendChild(c);
   const s=document.createElement('script');s.src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';s.onload=()=>ok();s.onerror=()=>{carregarMapLibre.p=null;er(new Error('Não foi possível carregar a vista 3D (sem internet?).'))};document.head.appendChild(s)});return carregarMapLibre.p}
+const ORTO=[{"u":"orto_fazenda_00.webp","b":[[-5.5192932,-48.5762],[-5.496,-48.55285]]},{"u":"orto_fazenda_01.webp","b":[[-5.5192932,-48.55285],[-5.496,-48.5295]]},{"u":"orto_fazenda_10.webp","b":[[-5.5426,-48.5762],[-5.5192932,-48.55285]]},{"u":"orto_fazenda_11.webp","b":[[-5.5426,-48.55285],[-5.5192932,-48.5295]]},{"u":"orto_tanques_00.webp","b":[[-5.5282487,-48.5535],[-5.5225,-48.54725]]},{"u":"orto_tanques_01.webp","b":[[-5.5282487,-48.54725],[-5.5225,-48.541]]},{"u":"orto_tanques_10.webp","b":[[-5.534,-48.5535],[-5.5282487,-48.54725]]},{"u":"orto_tanques_11.webp","b":[[-5.534,-48.54725],[-5.5282487,-48.541]]}];let MAPA_FUNDO=ls.get('gp_mapa_fundo','drone');
 const ESRI_TILES='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 function mapaSatelite(box){
   if(!MAPA_CRIT.some(c=>c.k===MAPA_COR))MAPA_COR='sit';
@@ -787,7 +788,7 @@ function mapaSatelite(box){
   const opts=grupos.map(g=>{const o=MAPA_CRIT.filter(c=>c.g===g).map(c=>'<option value="'+c.k+'">'+c.t+'</option>').join('');return g?'<optgroup label="'+g+'">'+o+'</optgroup>':o}).join('');
   box.innerHTML='<div class="mpw"><div id="sat" class="sat"></div><div id="sat3" class="sat sat3" hidden></div>'+
    '<div class="mp-tit"><span class="mp-ic">▦</span><div><small>MAPA DE TANQUES</small><b>'+esc(CFG.FAZENDA)+'</b></div></div>'+
-   '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
+   '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>IMAGEM</small><select id="mf"><option value="drone">Drone (09/10/2025)</option><option value="sat">Satélite (2018)</option></select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
    '<div class="mp-lat"><div class="mp-kpi" id="mk"></div><input id="mbu" placeholder="Buscar tanque ou lote"><div class="mp-lst" id="ml"></div><button class="mp-bt" id="mvi">Usar esta vista como inicial</button></div>'+
    '<div class="mp-leg" id="mleg"></div><div class="mp-det" id="mdet" hidden></div><div class="mp-ed" id="med" hidden></div>'+
    '<div class="mp-bts"><button class="mp-bt" id="mfz">Ver fazenda inteira</button><button class="mp-bt" id="m3d">Vista 3D</button></div></div>';
@@ -795,6 +796,10 @@ function mapaSatelite(box){
   const m=L.map(box.querySelector('#sat'),{zoomControl:false,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5,doubleClickZoom:false});
   L.control.zoom({position:'bottomright'}).addTo(m);m.on('click focus',()=>m.scrollWheelZoom.enable());m.getContainer().addEventListener('mouseleave',()=>m.scrollWheelZoom.disable());
   L.tileLayer(ESRI_TILES,{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri, Maxar'}).addTo(m);
+  const orto=L.layerGroup(ORTO.map(o=>L.imageOverlay(o.u,o.b,{attribution:'Ortofoto por drone · 09/10/2025'})));if(MAPA_FUNDO==='drone')orto.addTo(m);
+  const selF=box.querySelector('#mf');selF.value=MAPA_FUNDO;
+  const fundo=()=>{if(MAPA_FUNDO==='drone')orto.addTo(m);else orto.remove();if(m3)ORTO.forEach((o,i)=>m3.getLayer('o'+i)&&m3.setLayoutProperty('o'+i,'visibility',MAPA_FUNDO==='drone'?'visible':'none'))};
+  selF.onchange=()=>{MAPA_FUNDO=selF.value;ls.set('gp_mapa_fundo',MAPA_FUNDO);fundo()};
   const T=all('viveiros').filter(t=>t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque));
   const camada=L.layerGroup().addTo(m);
   const st={sel:null,faixa:null,sitOff:new Set(),busca:'',v3:false,ed:null};let m3=null,marc3=[];
@@ -851,7 +856,8 @@ function mapaSatelite(box){
         m3.addLayer({id:'tq-lin',type:'line',source:'tq',paint:{'line-color':'#fff','line-width':['case',['==',['get','sel'],1],3,1],'line-opacity':.8}});
         m3.on('click','tq-ext',e=>{const f=e.features[0];if(f)selecionar(itens[f.properties.i],false)});
         m3.on('mouseenter','tq-ext',()=>m3.getCanvas().style.cursor='pointer');m3.on('mouseleave','tq-ext',()=>m3.getCanvas().style.cursor='');
-        m3.on('moveend',declutter);render3d()})}
+        m3.on('moveend',declutter);render3d();
+        ORTO.forEach((o,i)=>{try{const[[s_,w_],[n_,e_]]=o.b;m3.addSource('o'+i,{type:'image',url:o.u,coordinates:[[w_,n_],[e_,n_],[e_,s_],[w_,s_]]});m3.addLayer({id:'o'+i,type:'raster',source:'o'+i,layout:{visibility:MAPA_FUNDO==='drone'?'visible':'none'},paint:{'raster-fade-duration':0}},'tq-ext')}catch(e){console.warn(e)}})})}
     else{m3.jumpTo({center:[c.lng,c.lat],zoom:m.getZoom()-0.6});m3.resize();render3d()}
   }
   function fechar3d(){if(m3){const c=m3.getCenter();m.setView([c.lat,c.lng],m3.getZoom()+0.6)}st.v3=false;box.querySelector('#sat3').hidden=true;box.querySelector('#sat').style.visibility='';box.querySelector('#m3d').textContent='Vista 3D';marc3.forEach(k=>k.remove());marc3=[];render2d()}
