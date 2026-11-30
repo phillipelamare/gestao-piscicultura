@@ -589,15 +589,27 @@ function telaNotas(el){
 }
 
 /* =================== Relatório de custos do lote (como no Meu Pescado) =================== */
+/* Consumo atribuído a um lote, pela regra do Meu Pescado:
+   - cada registro é reduzido por (1 - %) de cada transferência "Pai" do lote registrada depois dele;
+   - lote que recebeu peixes ("Filho") herda o consumo do lote de origem registrado antes da transferência, vezes a % transferida. */
+const tsN=x=>{const t=Date.parse(x);return isNaN(t)?0:t};
+function paisDe(id){return all('transferencia_tanque').filter(t=>String(t.fk_lote_antes)===id&&+t.porcentagem>0&&(t.os_pai_filho==='Pai'||t.os_pai_filho==null)).map(t=>({c:tsN(t['Created Date']||t.data),p:+t.porcentagem}))}
+function entradasDe(id){return all('transferencia_tanque').filter(t=>String(t.fk_lote_depois)===id&&String(t.fk_lote_antes)!==id&&+t.porcentagem>0&&(t.os_pai_filho==='Filho'||t.custo_transferido!=null)).map(t=>({o:String(t.fk_lote_antes),c:tsN(t['Created Date']||t.data),p:+t.porcentagem}))}
+function consumoLote(id,ate,prof){
+  if(prof>8)return[];const it=[];
+  const tipoDe=c=>{if(c.os_tipo_controle==='Nutrição')return['r',1];if(c.os_tipo_controle==='Calagem')return['c',1];if(c.os_tipo_controle==='manejoAjustado'){const e=get('estoque',c.fk_estoque);return[e&&/calc|cal |calag/i.test((e.os_tipo||'')+' '+e.nome_estoque)&&!/ra[cç][aã]o/i.test(e.nome_estoque)?'c':'r',-1]}return null};
+  all('controleestoque').filter(c=>String(c.fk_lote)===id).forEach(c=>{const k=tipoDe(c);const c0=tsN(c['Created Date']||c.data);if(k&&c0<ate)it.push({r:c,q:+c.quantidade_utilizada||0,t:k[0],s:k[1],f:1,c0})});
+  all('nutri__o').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'r',s:1,f:1,c0})});
+  all('calcario').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'c',s:1,f:1,c0})});
+  entradasDe(id).filter(e=>e.c<ate).forEach(e=>consumoLote(e.o,e.c,prof+1).forEach(x=>it.push(Object.assign({},x,{f:x.f*e.p,c0:e.c}))));
+  const P=paisDe(id).filter(t=>ate===Infinity||t.c<ate-120000);
+  it.forEach(x=>{P.forEach(t=>{if(t.c>x.c0)x.f*=1-t.p})});
+  return it}
+function origensDe(id,prof,ac){ac=ac||new Set();if(prof>8||ac.has(id))return ac;ac.add(id);entradasDe(id).forEach(e=>origensDe(e.o,prof+1,ac));return ac}
 function custosDoLote(l){
   const id=String(l._id);const rac=[],cal=[];
-  /* Meu Pescado: cada consumo é reduzido por (1 - %) de cada transferência "Pai" deste lote registrada depois dele */
-  const TR=all('transferencia_tanque').filter(t=>String(t.fk_lote_antes)===id&&(t.os_pai_filho==='Pai'||t.os_pai_filho==null)&&+t.porcentagem>0).map(t=>({c:String(t['Created Date']||t.data),p:+t.porcentagem}));
-  const fT=r=>{const c=String(r['Created Date']||r.data);return TR.reduce((f,t)=>t.c>c?f*(1-t.p):f,1)};
-  const ad=(L,r,q,sinal)=>{const f=fT(r);L.push({d:d10(r.data),q:sinal*q*f,e:r.fk_estoque,v:sinal*(+r.valor_total||0)*f})};
-  all('controleestoque').filter(c=>String(c.fk_lote)===id).forEach(c=>{const q=+c.quantidade_utilizada||0;if(c.os_tipo_controle==='Nutrição')ad(rac,c,q,1);else if(c.os_tipo_controle==='Calagem')ad(cal,c,q,1);else if(c.os_tipo_controle==='manejoAjustado'){const e=get('estoque',c.fk_estoque);ad(e&&/calc|cal |calag/i.test((e.os_tipo||'')+' '+e.nome_estoque)&&!/ra[cç][aã]o/i.test(e.nome_estoque)?cal:rac,c,q,-1)}});
-  all('nutri__o').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>ad(rac,n,+n.quantidade||0,1));
-  all('calcario').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>ad(cal,n,+n.quantidade||0,1));
+  const TR=paisDe(id);
+  consumoLote(id,Infinity,0).forEach(x=>(x.t==='c'?cal:rac).push({d:d10(x.r.data),q:x.s*x.q*x.f,e:x.r.fk_estoque,v:x.s*(+x.r.valor_total||0)*x.f}));
   const agrupa=L=>{const m=new Map();L.forEach(x=>{const k=x.e;const o=m.get(k)||{e:k,q:0,v:0,d:''};o.q+=x.q;o.v+=x.v;if(x.d>o.d)o.d=x.d;m.set(k,o)});return [...m.values()].sort((a,b)=>b.d.localeCompare(a.d))};
   const varc=new Map();all('fluxocaixa').forEach(f=>(f.rateio||[]).filter(x=>String(x.l)===id).forEach(x=>{const k=subcatDe(f)||f.os_categoria||'Outros';const o=varc.get(k)||{c:k,v:0,d:''};o.v+=+x.v||0;const dd=d10(f.data_cobranca||f.data_entrada);if(dd>o.d)o.d=dd;varc.set(k,o)}));
   const MP=(get('config','custos_mp')||{}).lotes||{};const mpL=MP[id];
@@ -626,7 +638,7 @@ const HIST_LOTE=new Set();
 async function carregarHistLote(l){const id=String(l._id);if(SIM||HIST_LOTE.has(id)||!DB.sb)return;
   try{for(const t of PESADOS){let de=0;const pg=1000;while(true){const{data,error}=await DB.sb.from('registros').select('id,dados').eq('tipo',t).eq('excluido',false).eq('dados->>fk_lote',id).range(de,de+pg-1);if(error)throw error;data.forEach(r=>DB.m[t].set(r.id,Object.assign(r.dados,{_id:r.id})));if(data.length<pg)break;de+=pg}}HIST_LOTE.add(id)}catch(e){aviso('Não foi possível buscar o histórico completo do lote: '+e.message,true)}}
 async function relatorioCustosLote(l){
-  if(!SIM&&!HIST_LOTE.has(String(l._id))){aviso('Buscando o histórico completo do lote…');await carregarHistLote(l)}
+  if(!SIM){const ids=[...origensDe(String(l._id),0)].filter(i=>!HIST_LOTE.has(i));if(ids.length){aviso('Buscando o histórico completo do lote…');for(const i of ids)await carregarHistLote({_id:i})}}
   const t=get('viveiros',l.fk_tanque)||{};const a=+t['tamanho_m²']||0;const I=ind(l);const dias=Math.max(1,I.dc||0);const K=custosDoLote(l);const ha=a/10000;
   const cultivo=K.sR+K.sC,variavel=K.sV+K.outros;const mort=all('mortalidade').filter(m=>String(m.fk_lote)===String(l._id)).reduce((s,m)=>s+(+m.quantidade||+m.quantidade_mortalidade||0),0);
   const bini=+l.biomassa_inicial||0,pini=+l.populacao_inicial||0;
