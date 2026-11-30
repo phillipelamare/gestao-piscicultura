@@ -143,6 +143,52 @@ td .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;f
 .rec .ass{margin-top:46px;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}
 .rel-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap}
 .fora{color:var(--er);font-weight:700}
+/* tela inicial no formato do Meu Pescado */
+.mods{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.mod{flex:1 1 150px;border:0;border-radius:10px;background:#fff;border:1px solid var(--lin);padding:10px 12px;font-weight:700;color:var(--az);display:flex;align-items:center;gap:8px;justify-content:center;box-shadow:0 1px 3px #0b3f8c14}
+.mod:hover{background:var(--az3)}.mod .em{font-size:20px}
+.kpis.mp{gap:8px}
+.kpis.mp .kpi{display:flex;align-items:stretch;padding:0;border:0;overflow:hidden;background:linear-gradient(115deg,#0b4f8a,#145cb8);color:#fff;min-height:64px}
+.kpis.mp .kpi i{font-style:normal;display:flex;align-items:center;justify-content:center;width:46px;flex:none;background:#0a3f70;font-size:20px;font-weight:800}
+.kpis.mp .kpi>div{flex:1;text-align:center;padding:8px 6px;display:flex;flex-direction:column;justify-content:center}
+.kpis.mp .kpi small{color:#d9e8f7;font-size:12.5px}.kpis.mp .kpi b{color:#fff;font-size:20px}
+.kpis.mp .kpi.neg b{color:#ffd2cc}
+.lotesCab{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 8px;gap:10px}
+.lotesCab h2{margin:0;font-size:22px;color:var(--az)}
+.seg{display:inline-flex;background:#0a3f70;border-radius:8px;padding:3px;gap:3px}
+.seg button{border:0;background:transparent;color:#cfe0f2;font-weight:700;padding:6px 12px;border-radius:6px;font-size:13.5px}
+.seg button.on{background:#fff;color:var(--az)}
+.barraP{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.barraP .esq{display:flex;gap:8px;flex-wrap:wrap}
+.leg{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lg{display:inline-block;width:12px;height:12px;border-radius:3px}.lg.ok{background:var(--ok)}.lg.am{background:var(--am)}.lg.cz{background:#aab6c2}
+.pcx{display:block;font-size:11px}
+.menuAc{position:absolute;z-index:500;background:#fff;border:1px solid var(--lin);border-radius:10px;box-shadow:0 8px 24px #0003;padding:4px;display:flex;flex-direction:column;min-width:220px}
+.menuAc button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:7px;font-size:14px;color:var(--ink)}
+.menuAc button:hover{background:var(--az3)}.menuAc button.er{color:var(--er)}
+/* mapa de satélite */
+.sat{height:560px;border-radius:12px;border:1px solid var(--lin);overflow:hidden}
+@media(max-width:700px){.sat{height:420px}}
+.mapabar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13.5px}
+.mapabar select{border:1px solid #b9c7d4;border-radius:7px;padding:5px 8px;margin-left:6px}
+.leaflet-tooltip.tqlab{background:rgba(10,63,112,.85);color:#fff;border:0;box-shadow:none;font-weight:800;font-size:11px;padding:1px 5px;text-align:center;line-height:1.15}
+.leaflet-tooltip.tqlab:before{display:none}
+.zlong .leaflet-tooltip.tqlab{font-size:8.5px;padding:0 2px;background:rgba(10,63,112,.7)}.zlong .leaflet-tooltip.tqlab small{display:none}
+.zmed .leaflet-tooltip.tqlab{font-size:10px}.zmed .leaflet-tooltip.tqlab small{font-size:8.5px}.leaflet-tooltip.tqlab small{font-weight:600;font-size:9.5px}
+.selinfo{background:#fff7e0;border:1px solid #f1d38a;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:13.5px}
+label.chk{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink);cursor:pointer}
+.pz{color:#0b4f8a;font-weight:700;text-decoration:underline dotted}
+.rcb{text-decoration:none}
+.seg2{display:flex;gap:6px;margin-bottom:10px}.seg2 button{flex:1;border:1px solid var(--az);background:#fff;color:var(--az);border-radius:8px;padding:8px;font-weight:700}.seg2 button.on{background:var(--az);color:#fff}
+/* mapa aéreo */
+.aereo{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--lin)}
+.aereo img{display:block;width:100%;height:auto}
+.pin{position:absolute;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:7px;padding:1px 5px;font-size:11px;font-weight:800;color:#fff;line-height:1.15;box-shadow:0 1px 4px #0008;cursor:pointer;text-align:center;white-space:nowrap}
+.pin small{display:block;font-size:9.5px;font-weight:600;opacity:.95}
+.pin.ok{background:#1f9d55e6}.pin.am{background:#e6a100f0}.pin.cz{background:#5d6b78d9}
+.pin:hover{transform:translate(-50%,-50%) scale(1.15);z-index:5}
+@media(max-width:700px){.pin{font-size:9px;padding:0 3px}.pin small{display:none}}
+.dica{min-height:22px;margin-top:6px;font-size:13.5px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -158,6 +204,8 @@ td .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;f
 <div id="tec"></div>
 <div id="aviso"></div>
 
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="void 0"></script>
 <script src="config.js"></script>
 <script src="dados_simulacao.js" onerror="void 0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" onerror="void 0"></script>
@@ -321,10 +369,11 @@ const nomeU=id=>{const u=get('user',id);return u?u.nome:(id||'—')};
 const povoados=()=>all('lote').filter(l=>l.os_status==='Povoado');
 function despescadoLote(id){return all('lotevendidos').filter(v=>String(v.fk_lote)===String(id)).reduce((a,v)=>({kg:a.kg+(+v.biomassa||0),un:a.un+(+v.populacao||0),rs:a.rs+(+v.valor_venda||0),c:a.c+(+v.custo_lote||0)}),{kg:0,un:0,rs:0,c:0})}
 function ind(l){
-  const ini=d10(l.data_povoamento_tanque||l.data_recebimento);const dc=ini?dias(ini,hoje()):null;
-  const desp=despescadoLote(l._id);const ganho=(+l.biomassa||0)+desp.kg-(+l.biomassa_inicial||0);
+  /* Cultivo e FCA como no Meu Pescado: dias desde o recebimento; FCA = ração ÷ (biomassa atual − biomassa inicial) */
+  const ini=d10(l.data_recebimento||l.data_povoamento_tanque);const dc=ini?dias(ini,hoje()):null;
+  const desp=despescadoLote(l._id);const ganho=(+l.biomassa||0)-(+l.biomassa_inicial||0);
   const fca=ganho>0?(+l.racao_fca||0)/ganho:null;const t=get('viveiros',l.fk_tanque);const area=t?+t['tamanho_m²']||0:0;
-  const fat=(+l.biomassa||0)*(+l.preco_kg||0);
+  const fat=(+l.biomassa||0)*(+l.preco_kg||0)*(1-(+l.imposto_pct||0)/100);
   return {dc,fca,ckg:l.biomassa>0?l.custo_total/l.biomassa:null,fat,res:fat-(+l.custo_total||0),dens:area?(l.populacao_atual||0)/area:null,desp,area};
 }
 function ultimaBio(loteId,antesDe){return all('pesagem').filter(p=>String(p.fk_lote)===String(loteId)&&(!antesDe||d10(p.data)<antesDe)).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)))[0]}
@@ -500,7 +549,8 @@ async function compartilhar(blob,nome){
   if(SIM)aviso('Na simulação o navegador pode bloquear o download. Na versão publicada o arquivo é baixado normalmente.');
 }
 async function exportar(tipo,cfg,tb){
-  const L=cfg.atual||[],nome=(cfg.titulo||'relatorio').replace(/\s+/g,'_')+'_'+hoje();
+  cfg=Object.assign({},cfg,{colunas:cfg.colunas.filter(c=>!c.semExp)});
+  const L=cfg.atual||[],nome=(cfg.titulo||'relatorio').replace(/[\s·]+/g,'_')+'_'+hoje();
   const txt=(c,r)=>{const v=c.f(r);if(c.x)return c.x(v,r);if(typeof v==='number')return v;return v==null?'':String(v)};
   try{
   if(tipo==='xls'){if(!window.XLSX)throw new Error('Biblioteca do Excel indisponível');const rows=[cfg.colunas.map(c=>c.t),...L.map(r=>cfg.colunas.map(c=>{const v=c.f(r);return c.d?df(v):(typeof v==='number'?v:(v??''))}))];
@@ -516,18 +566,17 @@ const fR={fmt:v=>rs(v),n:1,dec:2};
 const tg=(v,m)=>'<span class="tag '+(m[v]||'t-cz')+'">'+esc(v??'—')+'</span>';
 
 /* =================== TELAS =================== */
+const MODULOS=[
+   {t:'Manejos',e:'📋',fn:()=>telaManejos},{t:'Lotes',e:'🐟',fn:()=>telaLotesMenu},{t:'Tanques',e:'🌊',fn:()=>telaTanques},
+   {t:'Estoque',e:'📦',fn:()=>telaEstoque},{t:'Comercial',e:'💰',fn:()=>telaComercial},{t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
+   {t:'Cadastros',e:'⚙️',fn:()=>telaCadastros,senha:1}];
+const PAINEL=Object.assign({vis:'lista',modo:'pov'},ls.get('gp_painel',{}));
 function telaInicio(el){
-  menu(el,[
-   {t:'Painel',e:'📊',c:'c1',fn:telaPainel},
-   {t:'Manejos',e:'📋',c:'c4',fn:telaManejos},
-   {t:'Lotes',e:'🐟',c:'c2',fn:telaLotesMenu},
-   {t:'Tanques',e:'🌊',c:'c3',fn:telaTanques},
-   {t:'Estoque',e:'📦',c:'c5',fn:telaEstoque},
-   {t:'Comercial',e:'💰',c:'c6',fn:telaComercial},
-   {t:'Previsão de despesca',e:'📅',c:'c9',fn:telaPrevisao},
-   {t:'Cadastros',e:'⚙️',c:'c8',fn:telaCadastros,senha:1}
-  ],'<div style="text-align:center;color:var(--mut);margin-top:18px;font-size:15px">Lançando como <b style="color:var(--ink)">'+esc(usuario()||'—')+'</b> · <a href="#" id="troca" style="color:#1a5fb4">trocar</a></div>');
+  el.innerHTML='<div class="mods">'+MODULOS.map((m,i)=>'<button class="mod" data-i="'+i+'"><span class="em">'+m.e+'</span>'+esc(m.t)+'</button>').join('')+'</div><div id="pn"></div>'+
+   '<div style="text-align:center;color:var(--mut);margin-top:18px;font-size:15px">Lançando como <b style="color:var(--ink)">'+esc(usuario()||'—')+'</b> · <a href="#" id="troca" style="color:#1a5fb4">trocar</a></div>';
+  el.querySelectorAll('.mod').forEach(b=>b.onclick=()=>{const m=MODULOS[+b.dataset.i];const ir=()=>NAV.ir(m.t,m.fn(),m.e);if(m.senha)return pedirSenha(ir);ir()});
   el.querySelector('#troca').onclick=e=>{e.preventDefault();pedirUsuario(()=>NAV.re())};
+  telaPainel(el.querySelector('#pn'));
 }
 function telaManejos(el){menu(el,[
   {t:'Nutrição',e:'🌾',c:'c4',fn:telaNutricao},{t:'Biometria',e:'⚖️',c:'c2',fn:telaBiometria},
@@ -538,31 +587,204 @@ function telaLotesMenu(el){menu(el,[{t:'Lotes por tanque',e:'🐟',c:'c2',fn:tel
 function telaComercial(el){menu(el,[{t:'Lotes vendidos',e:'🧾',c:'c6',fn:telaVendidos},{t:'Fluxo de caixa',e:'💵',c:'c4',fn:telaFluxo},{t:'Contas bancárias',e:'🏦',c:'c1',fn:telaContas},{t:'Recibos',e:'📄',c:'c5',fn:telaRecibos}])}
 function telaCadastros(el){menu(el,[{t:'Parceiros',e:'🤝',c:'c2',fn:telaParceiros},{t:'Colaboradores',e:'👥',c:'c3',fn:telaColab},{t:'Tanques e linhas',e:'🌊',c:'c1',fn:telaTanques},{t:'Produtos do estoque',e:'📦',c:'c5',fn:telaEstoque},{t:'Parâmetros da água',e:'💧',c:'c4',fn:telaParametros},{t:'Configurações',e:'⚙️',c:'c8',fn:telaConfig}])}
 
-/* ---------- Painel ---------- */
+/* ---------- Painel (tela inicial, no formato do Meu Pescado) ---------- */
 function telaPainel(el){
-  const P=povoados();const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);
-  const bio=s('biomassa'),pop=s('populacao_atual'),rac=s('racao_fca'),cus=s('custo_total');
-  const fat=P.reduce((a,l)=>a+(+l.biomassa||0)*(+l.preco_kg||0),0);
-  const fcas=P.map(l=>[ind(l).fca,+l.biomassa||0]).filter(x=>x[0]);const fcaM=fcas.reduce((a,x)=>a+x[0]*x[1],0)/(fcas.reduce((a,x)=>a+x[1],0)||1);
-  const tqOc=new Set(P.map(l=>l.fk_tanque)).size;
   const venc=all('fluxocaixa').filter(f=>(f.os_status==='A pagar'||f.os_status==='A receber')&&d10(f.data_cobranca)<=somaDias(hoje(),7)).sort((a,b)=>d10(a.data_cobranca).localeCompare(d10(b.data_cobranca)));
   const baixo=all('estoque').filter(e=>e.ativo!==false&&(+e.estoque_minimo||0)>0&&(+e.quantidade_total||0)<=(+e.estoque_minimo||0));
-  el.innerHTML='<div class="kpis">'+[
-    ['Tanques povoados',nf(tqOc)],['Biomassa total',nf(bio,1)+' kg'],['População total',nf(pop)+' un'],['Ração total',nf(rac,1)+' kg'],
-    ['Custo em cultivo total',rs(cus)],['Faturamento esperado total',rs(fat)],['Resultado esperado total',rs(fat-cus),fat-cus<0],['FCA médio em cultivo',nf(fcaM,2)]
-  ].map(k=>'<div class="kpi'+(k[2]?' neg':'')+'"><small>'+k[0]+'</small><b>'+k[1]+'</b></div>').join('')+'</div>'+
-  '<div class="caixa"><h3>Tanques por linha</h3><div class="linhas" id="lns"></div></div>'+
+  el.innerHTML='<div id="kp"></div>'+
+  '<div class="lotesCab"><h2>Lotes</h2><div class="seg" id="vis"><button data-v="lista">☰ Lista</button><button data-v="mapa">▦ Mapa</button></div></div>'+
+  '<div class="caixa" id="lt"></div>'+
   '<div class="caixa"><h3>Pagamentos pendentes e perto do vencimento</h3><div id="pv"></div></div>'+
   '<div class="caixa"><h3>Estoque baixo</h3>'+(baixo.length?'<div class="tw"><table><tr><th>Produto</th><th class="n">Mínimo</th><th class="n">Quantidade atual</th></tr>'+baixo.map(e=>'<tr><td>'+esc(e.nome_estoque)+'</td><td class="n">'+nf(e.estoque_minimo,1)+'</td><td class="n">'+nf(e.quantidade_total,1)+'</td></tr>').join('')+'</table></div>':'<div class="vazio">Não há itens com estoque baixo.</div>')+'</div>';
-  mapaTanques(el.querySelector('#lns'));
-  el.querySelector('#pv').innerHTML=venc.length?'<div class="tw"><table><tr><th class="n">Vencimento</th><th>Tipo</th><th>Descrição</th><th>Parceiro</th><th class="n">Valor</th><th class="n">Status</th></tr>'+venc.map(f=>{const at=d10(f.data_cobranca)<hoje();return '<tr><td class="n">'+df(f.data_cobranca)+'</td><td>'+esc(f.os_tipo_fluxo)+'</td><td>'+esc(f.descricao||'')+'</td><td>'+esc(nomeP(f.fk_parceiro))+'</td><td class="n">'+rs(f.valor)+'</td><td class="n">'+tg(at?(f.os_tipo_fluxo==='Entrada'?'A receber (vencido)':'A pagar (vencido)'):f.os_status,{'A receber (vencido)':'t-er','A pagar (vencido)':'t-er','A pagar':'t-am','A receber':'t-az'})+'</td></tr>'}).join('')+'</table></div>':'<div class="vazio">Não há contas pendentes para os próximos 7 dias.</div>';
+  pintarKpis();
+  const vis=el.querySelector('#vis');
+  const pintarVis=()=>{vis.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===PAINEL.vis));lotesPainel(el.querySelector('#lt'))};
+  vis.querySelectorAll('button').forEach(b=>b.onclick=()=>{PAINEL.vis=b.dataset.v;ls.set('gp_painel',PAINEL);pintarVis()});pintarVis();
+  el.querySelector('#pv').innerHTML=venc.length?'<div class="tw"><table><tr><th class="n">Vencimento</th><th>Tipo</th><th>Descrição</th><th>Parceiro</th><th class="n">Valor</th><th class="n">Status</th></tr>'+venc.map(f=>{const at=d10(f.data_cobranca)<hoje();return '<tr><td class="n">'+df(f.data_cobranca)+'</td><td>'+esc(f.os_tipo_fluxo)+'</td><td>'+esc(f.descricao||'')+'</td><td>'+esc(nomeP(f.fk_parceiro))+'</td><td class="n">'+rs(f.valor)+'</td><td class="n"><a href="#" class="rcb" data-id="'+esc(f._id)+'" title="Clique para '+(f.os_tipo_fluxo==='Entrada'?'receber':'pagar')+'">'+tg(at?(f.os_tipo_fluxo==='Entrada'?'A receber (vencido)':'A pagar (vencido)'):f.os_status,{'A receber (vencido)':'t-er','A pagar (vencido)':'t-er','A pagar':'t-am','A receber':'t-az'})+'</a></td></tr>'}).join('')+'</table></div>':'<div class="vazio">Não há contas pendentes para os próximos 7 dias.</div>';
+  el.querySelectorAll('#pv .rcb').forEach(a=>a.onclick=e=>{e.preventDefault();const fc=get('fluxocaixa',a.dataset.id);if(fc)baixarFluxo(fc)});
+}
+/* indicadores do painel: todos os povoados ou só os tanques marcados na lista */
+const SELP=new Set();
+function pintarKpis(){
+  const box=document.getElementById('kp');if(!box)return;
+  const todos=povoados();const P=SELP.size?todos.filter(l=>SELP.has(String(l._id))):todos;
+  const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);
+  const bio=s('biomassa'),pop=s('populacao_atual'),rac=s('racao_fca'),cus=s('custo_total'),bioIni=s('biomassa_inicial');
+  const fat=P.reduce((a,l)=>a+ind(l).fat,0);
+  const fcaM=bio-bioIni>0?rac/(bio-bioIni):null; /* Σ ração ÷ Σ ganho de biomassa (critério do Meu Pescado) */
+  const tqOc=new Set(P.map(l=>l.fk_tanque)).size;
+  box.innerHTML=(SELP.size?'<div class="selinfo">Indicadores de <b>'+SELP.size+'</b> tanque(s) selecionado(s) · <a href="#" id="limpsel">mostrar todos</a></div>':'')+'<div class="kpis mp">'+[
+    ['🌊','Tanques povoados',nf(tqOc)],['📉','Custo em cultivo total',rs(cus)],['📈','Faturamento esperado total',rs(fat)],['$','Resultado esperado total',rs(fat-cus),fat-cus<0],
+    ['⚖️','Biomassa total',nf(bio,2)+' kg'],['🐟','População total',nf(pop)+' un'],['🌾','Ração total',nf(rac,2)+' kg'],['📋','FCA médio em cultivo',nf(fcaM,2)]
+  ].map(k=>'<div class="kpi'+(k[3]?' neg':'')+'"><i>'+k[0]+'</i><div><small>'+k[1]+'</small><b>'+k[2]+'</b></div></div>').join('')+'</div>';
+  const ls_=box.querySelector('#limpsel');if(ls_)ls_.onclick=e=>{e.preventDefault();SELP.clear();NAV.re()};
+}
+/* preço por kg do faturamento esperado (igual ao "Adicionar preço" do Meu Pescado) */
+function precoLote(l){
+  const P=povoados();
+  const j=janela('Adicionar preço','<div id="fm"></div><label class="chk"><input type="checkbox" id="so"> Alterar somente este lote ('+esc(l.nome_lote)+' · '+esc(nomeT(l.fk_tanque))+')</label><div class="msg" id="ms" style="margin-top:6px"></div>',{peq:1,botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Confirmar',fn:f=>gravar(f)}]});
+  const F=formulario(j.el.querySelector('#fm'),[{k:'preco',r:'Preço do kg (R$)*',t:'num',v:l.preco_kg,s:'s6'},{k:'imp',r:'Imposto (% sobre o faturamento)',t:'num',v:l.imposto_pct||'',s:'s6'}]);
+  const so=j.el.querySelector('#so'),ms=j.el.querySelector('#ms');
+  const info=()=>{ms.textContent=so.checked?'O novo preço vale só para este lote.':'O novo preço vale para todos os '+P.length+' lotes povoados (tabela de preços).'};so.onchange=info;info();
+  async function gravar(fechar){
+    const d=F.dados();if(!(d.preco>0))return aviso('Informe o preço do kg.',true);
+    if(d.imp!=null&&(d.imp<0||d.imp>=100))return aviso('O imposto deve ficar entre 0 e 100%.',true);
+    const alvo=so.checked?[l]:P;
+    for(const x of alvo){x.preco_kg=d.preco;x.imposto_pct=d.imp||0;await salvar('lote',x)}
+    fechar();aviso('Preço de '+rs(d.preco)+'/kg aplicado a '+alvo.length+' lote(s).');NAV.re();
+  }
+}
+/* recebimento / pagamento de um lançamento pendente (igual ao "Confirmar faturamento" do Meu Pescado) */
+function baixarFluxo(fc){
+  const ent=fc.os_tipo_fluxo==='Entrada',tot=+fc.valor||0;let parcial=false;
+  const j=janela(ent?'Confirmar recebimento':'Confirmar pagamento',
+    '<div class="seg2"><button data-p="0" class="on">Total</button><button data-p="1">Parcial</button></div><div id="fm"></div><div class="msg" id="rs" style="margin-top:6px"></div>',
+    {botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Próximo passo',fn:f=>proximo(f)}]});
+  const F=formulario(j.el.querySelector('#fm'),[
+    {k:'tot',r:'Valor total (R$)',t:'calc',v:rs(tot),s:'s4'},{k:'rec',r:ent?'Valor recebido (R$)*':'Valor pago (R$)*',t:'num',v:tot,s:'s4'},{k:'sal',r:'Saldo restante',t:'calc',v:rs(0),s:'s4'},
+    {k:'dt',r:ent?'Data do recebimento*':'Data do pagamento*',t:'dt',v:d10(fc.data_cobranca)<hoje()?d10(fc.data_cobranca):hoje(),s:'s4'},{k:'parc',r:ent?'Comprador':'Fornecedor',t:'calc',v:nomeP(fc.fk_parceiro),s:'s8'},
+    {k:'forma',r:'Forma de pagamento',t:'sel',o:opT(OP.formaPag),v:fc.os_forma_pagamento||'Pix',s:'s4'},{k:'conta',r:'Conta bancária*',t:'sel',o:all('conta_bancaria').map(c=>({v:c._id,t:c.nome_conta})),v:fc.fk_conta_bancaria||contaPadrao(),s:'s4'},
+    {k:'jur',r:'Juros (+) / desconto (−) em R$',t:'num',s:'s4'},{k:'nf',r:'Nº nota fiscal',v:fc.numero_nota_fiscal||'',s:'s4'}]);
+  const rec=F.el.querySelector('[data-campo="rec"]');
+  const atual=()=>{const r=parcial?(F.get('rec')||0):tot;F.set('sal',rs(Math.max(0,tot-r)));const jr=F.get('jur')||0;j.el.querySelector('#rs').innerHTML=(ent?'Entra na conta: <b>':'Sai da conta: <b>')+rs(r+jr)+'</b>'+(parcial&&tot-r>0.004?' · fica pendente '+rs(tot-r)+' com o mesmo vencimento':'')};
+  const modo=()=>{rec.readOnly=!parcial;rec.classList.toggle('calc',!parcial);if(!parcial)F.set('rec',tot);atual()};
+  j.el.querySelectorAll('.seg2 button').forEach(b=>b.onclick=()=>{parcial=b.dataset.p==='1';j.el.querySelectorAll('.seg2 button').forEach(x=>x.classList.toggle('on',x===b));modo();if(parcial){rec.value='';rec.focus();atual()}});
+  F.on('rec','input',atual);F.on('jur','input',atual);modo();
+  function proximo(fechar){
+    const d=F.dados();const r=parcial?(d.rec||0):tot,jr=d.jur||0;
+    if(!d.dt||!d.conta)return aviso('Informe a data e a conta bancária.',true);
+    if(!(r>0)||r>tot+0.004)return aviso('O valor '+(ent?'recebido':'pago')+' deve ser maior que zero e no máximo '+rs(tot)+'.',true);
+    const resto=Math.round((tot-r)*100)/100;
+    confirmar('<b>'+(ent?'Receber':'Pagar')+' '+rs(r)+'</b>'+(jr?' '+(jr>0?'+ juros ':'− desconto ')+rs(Math.abs(jr)):'')+' de <b>'+esc(nomeP(fc.fk_parceiro))+'</b> em '+df(d.dt)+' ('+esc(d.forma||'')+').'+(resto>0?'<br>Saldo de <b>'+rs(resto)+'</b> continua '+(ent?'a receber':'a pagar')+'.':''),async()=>{
+      if(resto>0){const novo=Object.assign({},fc,{_id:null,valor:resto,os_status:ent?'A receber':'A pagar',data_pagamento:null,'juros/desconto':null,pagamento_parcial:false,fk_fluxo_principal:fc.fk_fluxo_principal||fc._id,'Created Date':null,descricao:(fc.descricao||'')+' (saldo)'});delete novo._id;await salvar('fluxocaixa',novo)}
+      Object.assign(fc,{valor:r,os_status:ent?'Recebido':'Pago',data_pagamento:d.dt,os_forma_pagamento:d.forma,fk_conta_bancaria:d.conta,'juros/desconto':jr||null,numero_nota_fiscal:d.nf||fc.numero_nota_fiscal,pagamento_parcial:resto>0,fk_fluxo_principal:fc.fk_fluxo_principal||fc._id});
+      await salvar('fluxocaixa',fc);
+      const c=get('conta_bancaria',d.conta);if(c){c.saldo=(+c.saldo||0)+(ent?1:-1)*(r+jr);await salvar('conta_bancaria',c)}
+      fechar();aviso((ent?'Recebimento':'Pagamento')+' de '+rs(r)+' registrado.');NAV.re();
+    },{sim:'Confirmar',cls:'ok'});
+  }
+}
+const linhaDe=t=>t?(get('linha1',t.fk_linha)||{}).nome_linha:null;
+function lotesPainel(box){
+  const lista=PAINEL.vis==='lista';
+  box.innerHTML='<div class="barraP"><div class="esq"><button class="btn" id="nl">Novo lote</button><button class="btn sec" id="pt">Preparar tanque</button></div>'+
+    (lista?'<div class="seg" id="modo"><button data-m="pov">Povoados</button><button data-m="prep">Em preparação</button></div>':'<div class="leg"><span class="lg ok"></span>Ocupado <span class="lg am"></span>Em preparação <span class="lg cz"></span>Livre</div>')+'</div><div id="lc"></div>';
+  box.querySelector('#nl').onclick=()=>novoLote();box.querySelector('#pt').onclick=prepararTanque;
+  const lc=box.querySelector('#lc');
+  if(!lista){lc.innerHTML='<div id="aer"></div><h3 style="margin:16px 0 8px">Tanques por linha</h3><div class="linhas" id="mp"></div>';(window.L?mapaSatelite:mapaAereo)(lc.querySelector('#aer'));mapaTanques(lc.querySelector('#mp'));return}
+  const md=box.querySelector('#modo');md.querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.m===PAINEL.modo);b.onclick=()=>{PAINEL.modo=b.dataset.m;ls.set('gp_painel',PAINEL);lotesPainel(box)}});
+  const acoesCol={t:'Ações',f:()=>'',semExp:1,fmt:(v,r)=>r&&r._id?(PAINEL.modo==='pov'?'<input type="checkbox" class="slp" data-id="'+esc(r._id)+'"'+(SELP.has(String(r._id))?' checked':'')+' title="Selecionar para os indicadores"> ':'')+'<button class="btn pq branco ac" data-id="'+esc(r._id)+'" title="Ações">•••</button>':''};
+  if(PAINEL.modo==='prep'){
+    tabela(lc,{titulo:'Painel · Tanques em preparação',linhas:()=>all('viveiros').filter(t=>t.os_status==='Em preparação'),
+     filtros:[{k:'li',t:'Linha',f:t=>linhaDe(t)},{k:'ti',t:'Tipo tanque',f:t=>t.os_tipo_tanque}],
+     colunas:[acoesCol,{t:'Tanque',f:t=>t.nome_tanque},{t:'Linha',f:t=>linhaDe(t),n:1},{t:'Tipo',f:t=>t.os_tipo_tanque},{t:'Tamanho (m²)',f:t=>+t['tamanho_m²']||0,...fN(),tot:1},
+      {t:'Início da preparação',f:t=>d10(t.data_inicio_preparacao),...fDt},{t:'Dias em preparação',f:t=>t.data_inicio_preparacao?dias(t.data_inicio_preparacao,hoje()):null,...fN()},{t:'Lote previsto',f:t=>t.nome_lote_preparo||''}],
+     ord:1,dir:1,posPintar:tb=>tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoesPrep(get('viveiros',b.dataset.id),b)})});
+    return;
+  }
+  tabela(lc,{titulo:'Painel · Lotes povoados',linhas:povoados,
+   filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'li',t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque))},{k:'lo',t:'Lote',f:l=>l.nome_lote},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)}],
+   colunas:[acoesCol,{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque)),n:1},{t:'Lote',f:l=>l.nome_lote,fmt:v=>'<span class="lk">'+esc(v)+'</span>'},{t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},
+    {t:'Cultivo (dias)',f:l=>ind(l).dc,...fN()},{t:'Biometria (g)',f:l=>+l.biometria||0,...fN(2)},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(2),tot:1},{t:'FCA',f:l=>ind(l).fca,...fN(2),tot:L=>{const r=L.reduce((a,l)=>a+(+l.racao_fca||0),0),g=L.reduce((a,l)=>a+(+l.biomassa||0)-(+l.biomassa_inicial||0),0);return g>0?r/g:null}},
+    {t:'Pop. atual',f:l=>+l.populacao_atual||0,...fN(),tot:1},{t:'Sobrev.',f:l=>l.sobrev_estat,fmt:v=>pc(v),n:1,p:v=>pc(v)},{t:'Sobrev. rest.',f:l=>l.sobrev_rest??null,fmt:v=>pc(v),n:1,p:v=>pc(v)},
+    {t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1},{t:'Custo/kg',f:l=>ind(l).ckg,...fR},{t:'Faturamento esperado',f:l=>ind(l).fat,...fR,tot:1,fmt:(v,r)=>r&&r._id?'<a href="#" class="pz" data-id="'+esc(r._id)+'" title="Ajustar preço/kg">'+rs(v)+'</a><small class="pcx">'+rs(r.preco_kg)+'/kg'+(+r.imposto_pct?' · −'+nf(r.imposto_pct,1)+'%':'')+'</small>':rs(v)},
+    {t:'Resultado esperado',f:l=>ind(l).res,n:1,dec:2,tot:1,fmt:(v,r)=>{const f=r&&r._id?ind(r).fat:null;return '<span style="color:'+(v<0?'var(--er)':'var(--ok)')+';font-weight:600">'+rs(v)+'</span>'+(f?'<small class="pcx" style="color:'+(v<0?'var(--er)':'var(--ok)')+'">'+pc(v/f)+'</small>':'')}}],
+   extras:L=>'<label class="chk" style="margin:0 0 8px"><input type="checkbox" id="slall"'+(L.length&&L.every(l=>SELP.has(String(l._id)))?' checked':'')+'> Selecionar todos os tanques da lista (os indicadores acima passam a somar só os marcados)</label>',
+   ord:1,dir:1,onLinha:l=>fichaLote(l),posPintar:tb=>{
+     tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoes(get('lote',b.dataset.id),b)});
+     tb.querySelectorAll('.slp').forEach(c=>{c.onclick=e=>e.stopPropagation();c.onchange=()=>{c.checked?SELP.add(c.dataset.id):SELP.delete(c.dataset.id);pintarKpis();const a=lc.querySelector('#slall');if(a)a.checked=[...lc.querySelectorAll('.slp')].every(x=>x.checked)}});
+     tb.querySelectorAll('.pz').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();precoLote(get('lote',a.dataset.id))});
+     const a=lc.querySelector('#slall');if(a)a.onchange=()=>{lc.querySelectorAll('.slp').forEach(c=>{c.checked=a.checked;a.checked?SELP.add(c.dataset.id):SELP.delete(c.dataset.id)});pintarKpis()};
+   }});
+}
+/* posição de cada tanque na imagem aérea da fazenda (em % da largura e da altura) */
+const MAPA_POS={'C4':[38.44,19.77],'C3':[33.52,30.94],'C2':[25.62,39.24],'C1':[14.69,44.98],'RE3':[52.89,37.50],'C6':[81.88,34.02],'C5':[79.92,37.50],'RE2':[29.77,58.91],'RE1':[10.08,75.10],'B1':[25.94,76.33],'B2':[37.89,76.64],'B3':[44.30,72.85],'B4':[47.73,72.95],'B5':[51.33,72.95],'B6':[54.92,73.05],'B7':[58.91,64.96],'B8':[62.03,74.49],'B9':[70.94,71.00],'B10':[79.69,60.96],'B11':[80.00,66.29],'B12':[80.39,71.93],'B13':[80.70,77.36],'A1':[16.33,84.63],'A2':[19.22,84.73],'A3':[22.27,84.94],'A4':[25.31,84.94],'A5':[28.36,84.94],'A6':[31.41,85.04],'A7':[34.84,85.25],'A8':[38.12,85.04],'A9':[41.48,85.04],'A10':[44.92,84.94],'A11':[48.59,84.84],'A12':[51.95,84.94],'A13':[55.47,84.94],'A14':[59.06,85.14],'A15':[62.19,85.25],'A16':[64.77,85.45],'A17':[67.73,85.45],'A18':[74.22,83.30],'A19':[74.84,91.50],'A20':[82.58,81.66],'A21':[82.58,85.35],'A22':[82.66,89.04],'A23':[82.73,92.83],'D1':[21.56,95.49],'D2':[28.59,95.08],'D3':[38.12,95.18]};
+/* contornos dos tanques (lat, lng) desenhados sobre o satélite em 29/11/2026 */
+const MAPA_GEO={"A1":[[-5.5277868,-48.551202],[-5.5278402,-48.5509687],[-5.5286811,-48.5512503],[-5.528609,-48.5515078]],"A2":[[-5.5279256,-48.5509204],[-5.5279897,-48.5507004],[-5.5287986,-48.5509794],[-5.5287345,-48.5512127]],"A3":[[-5.5280617,-48.5506146],[-5.5281151,-48.5504242],[-5.5289534,-48.550687],[-5.5289,-48.5509311]],"A4":[[-5.528196,-48.5503497],[-5.5282627,-48.5501243],[-5.5291384,-48.5504006],[-5.5290476,-48.5506393]],"A5":[[-5.5283624,-48.5500278],[-5.5284211,-48.5498427],[-5.5292728,-48.5500949],[-5.529206,-48.5503389]],"A6":[[-5.5285663,-48.5497783],[-5.5286197,-48.5495799],[-5.5293779,-48.5498025],[-5.5293165,-48.5500171]],"A7":[[-5.5286998,-48.5494297],[-5.5287639,-48.5492392],[-5.5295061,-48.5494726],[-5.5294607,-48.5497059]],"A8":[[-5.5288573,-48.5491427],[-5.5289054,-48.5489388],[-5.5296316,-48.5491614],[-5.5295862,-48.5493841]],"A9":[[-5.5290068,-48.5488208],[-5.5290549,-48.5486304],[-5.5298051,-48.5488557],[-5.5297463,-48.5490595]],"A10":[[-5.5292071,-48.5485633],[-5.5292738,-48.5483246],[-5.53004,-48.5485499],[-5.5299679,-48.5487698]],"A11":[[-5.5293726,-48.5481985],[-5.5294393,-48.5479893],[-5.5301655,-48.5482468],[-5.5300987,-48.5484533]],"A12":[[-5.5295221,-48.5478632],[-5.5295808,-48.5476648],[-5.5303203,-48.5479115],[-5.5302616,-48.548102]],"A13":[[-5.5296897,-48.5475709],[-5.5297618,-48.5473429],[-5.5304559,-48.5475468],[-5.5304078,-48.5477855]],"A14":[[-5.5298425,-48.547241],[-5.5298959,-48.5470076],[-5.5306647,-48.547241],[-5.5306007,-48.5474797]],"A15":[[-5.5299626,-48.5469057],[-5.530016,-48.546734],[-5.5307955,-48.5469594],[-5.5307422,-48.5471444]],"A16":[[-5.5300934,-48.5466428],[-5.5301468,-48.5464578],[-5.5308863,-48.5466804],[-5.5308329,-48.5468896]],"A17":[[-5.5302616,-48.5463693],[-5.5303097,-48.5462083],[-5.5311132,-48.5462459],[-5.5309824,-48.5466455]],"A18":[[-5.530315,-48.5461064],[-5.5306434,-48.5452883],[-5.5311426,-48.5454546],[-5.530929,-48.5461359]],"A19":[[-5.5309952,-48.5461547],[-5.5311794,-48.5455324],[-5.531732,-48.5457014],[-5.5315665,-48.5462271]],"A20":[[-5.5307101,-48.5453071],[-5.5309824,-48.5445454],[-5.5312147,-48.5446071],[-5.5309344,-48.5453822]],"A21":[[-5.5310118,-48.5453768],[-5.5312627,-48.5446366],[-5.531487,-48.5446795],[-5.5312281,-48.5454439]],"A22":[[-5.5312975,-48.5454546],[-5.5315431,-48.544709],[-5.5317433,-48.5447492],[-5.531495,-48.5455217]],"A23":[[-5.5315724,-48.5455405],[-5.5318154,-48.5447868],[-5.5320236,-48.5448458],[-5.5317967,-48.5456182]],"B1":[[-5.5275821,-48.550739],[-5.5282015,-48.5494247],[-5.5284044,-48.5494837],[-5.527769,-48.550806]],"B2":[[-5.5283223,-48.5492992],[-5.5286186,-48.5484731],[-5.5288562,-48.548516],[-5.5285465,-48.5493582]],"B3":[[-5.5284104,-48.5482049],[-5.528397,-48.5479528],[-5.5290698,-48.5481512],[-5.5289924,-48.5483766]],"B4":[[-5.5282181,-48.5477382],[-5.5282315,-48.5475156],[-5.529254,-48.5478455],[-5.5291846,-48.5480842]],"B5":[[-5.5281247,-48.547309],[-5.5280953,-48.5470864],[-5.5293741,-48.5474458],[-5.5293207,-48.5477275]],"B6":[[-5.528381,-48.5470328],[-5.5284344,-48.5469845],[-5.5296198,-48.5470757],[-5.5294569,-48.5474324]],"B7":[[-5.528319,-48.5468236],[-5.5283617,-48.5461476],[-5.5290478,-48.5461959],[-5.5289998,-48.5468718]],"B8":[[-5.5291125,-48.5468692],[-5.5292353,-48.5461879],[-5.5300763,-48.5462254],[-5.5299321,-48.5469362]],"B9":[[-5.5291039,-48.5460565],[-5.52916,-48.5449407],[-5.5305269,-48.5452545],[-5.5302599,-48.5461289]],"B10":[[-5.5291819,-48.5448253],[-5.5291392,-48.5440367],[-5.5296465,-48.5441494],[-5.5294275,-48.544879]],"B11":[[-5.5294857,-48.5448977],[-5.5297126,-48.5441977],[-5.530041,-48.5442701],[-5.5297847,-48.5449863]],"B12":[[-5.5298488,-48.5450104],[-5.5300997,-48.5443103],[-5.5305509,-48.544372],[-5.5302786,-48.5451069]],"B13":[[-5.5303566,-48.5451365],[-5.5306049,-48.5444257],[-5.5308718,-48.5444793],[-5.5306102,-48.5452196]],"C1":[[-5.5250419,-48.550615],[-5.5250259,-48.5494993],[-5.5255011,-48.5494671],[-5.5256346,-48.550658]],"C2":[[-5.5250419,-48.5493705],[-5.5251434,-48.548362],[-5.5256934,-48.5482708],[-5.5254958,-48.549392]],"C3":[[-5.5250046,-48.5482225],[-5.5246575,-48.5475359],[-5.5250366,-48.5473642],[-5.5255866,-48.5480509]],"C4":[[-5.5245934,-48.547332],[-5.5241823,-48.5464201],[-5.5242784,-48.5462699],[-5.5248551,-48.547214]],"C5":[[-5.5255439,-48.5431853],[-5.5255866,-48.5430083],[-5.5289345,-48.5435984],[-5.5289451,-48.5438398]],"C6":[[-5.5256374,-48.5429237],[-5.5257228,-48.5427681],[-5.5288869,-48.5433659],[-5.5289136,-48.5436019]],"D1":[[-5.5290435,-48.5513024],[-5.5291823,-48.5509081],[-5.5293238,-48.5509376],[-5.529177,-48.5513265]],"D2":[[-5.5293078,-48.5507042],[-5.5295881,-48.5500659],[-5.5297162,-48.5501007],[-5.5294252,-48.5507471]],"D3":[[-5.5296094,-48.5498379],[-5.5300393,-48.5487087],[-5.5301407,-48.5487489],[-5.5297056,-48.5498781]],"RE1":[[-5.5270025,-48.5518152],[-5.5270986,-48.5511715],[-5.527483,-48.5511662],[-5.5275524,-48.5513485],[-5.5273709,-48.5518742]],"RE2":[[-5.5256676,-48.5507209],[-5.5257477,-48.5482533],[-5.5262122,-48.547969],[-5.526885,-48.5478027],[-5.5275631,-48.5473359],[-5.5279689,-48.5470248],[-5.5280223,-48.5483606],[-5.5277767,-48.5497714],[-5.527467,-48.5507424],[-5.5269063,-48.551032],[-5.526036,-48.5509194]],"RE3":[[-5.5256934,-48.5480133],[-5.5249725,-48.5473267],[-5.524791,-48.5465703],[-5.5248337,-48.5451219],[-5.5258429,-48.5434965],[-5.5265156,-48.5435126],[-5.5289184,-48.5438022],[-5.5290038,-48.5444192],[-5.5290519,-48.5460714],[-5.5283097,-48.5468171],[-5.5277704,-48.5471067],[-5.5268467,-48.5477236]]};
+let MAPA_COR=ls.get('gp_mapa_cor','sit');
+function mapaSatelite(box){
+  box.innerHTML='<div class="mapabar"><label>Colorir por <select id="mc"><option value="sit">Situação</option><option value="bio">Biomassa</option><option value="ckg">Custo por kg</option><option value="res">Resultado esperado</option></select></label><span id="mleg" class="leg"></span></div><div id="sat" class="sat"></div><div class="dica" id="dc">Passe o mouse ou toque num tanque para ver os dados; clique para abrir.</div>';
+  const sel=box.querySelector('#mc');sel.value=MAPA_COR;
+  const m=L.map(box.querySelector('#sat'),{zoomControl:true,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5});
+  const tam=()=>{const z=m.getZoom();const c=m.getContainer();c.classList.toggle('zlong',z<17.25);c.classList.toggle('zmed',z>=17.25&&z<18)};m.on('zoomend',tam);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagens © Esri, Maxar'}).addTo(m);
+  const T=all('viveiros');const camada=L.layerGroup().addTo(m);const dc=box.querySelector('#dc');
+  const valor=(t,l)=>!l?null:MAPA_COR==='bio'?+l.biomassa||0:MAPA_COR==='ckg'?ind(l).ckg:MAPA_COR==='res'?ind(l).res:null;
+  function desenhar(){
+    camada.clearLayers();const lst=[];
+    T.forEach(t=>{const g=MAPA_GEO[t.nome_tanque];if(!g)return;const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;lst.push({t,l,g,v:valor(t,l)})});
+    const vs=lst.map(x=>x.v).filter(v=>v!=null&&isFinite(v));const mn=Math.min(...vs),mx=Math.max(...vs);
+    const grad=v=>{if(v==null||!isFinite(v))return '#8a96a3';let f=mx>mn?(v-mn)/(mx-mn):.5;if(MAPA_COR==='ckg')f=1-f;const h=Math.round(f*120);return 'hsl('+h+',75%,48%)'};
+    lst.forEach(({t,l,g,v})=>{
+      const cor=MAPA_COR==='sit'?(l?'#1f9d55':t.os_status==='Em preparação'?'#e6a100':'#8a96a3'):(MAPA_COR==='res'&&v!=null?(v<0?'#d63b3b':'#1f9d55'):grad(v));
+      const pg=L.polygon(g,{color:'#fff',weight:1.5,fillColor:cor,fillOpacity:.55}).addTo(camada);
+      pg.bindTooltip(esc(t.nome_tanque)+(l&&MAPA_COR!=='sit'&&v!=null?'<br><small>'+(MAPA_COR==='bio'?nf(v,0)+' kg':rs(v))+'</small>':''),{permanent:true,direction:'center',className:'tqlab'});
+      const txt=esc(t.nome_tanque)+' · '+nf(t['tamanho_m²'])+' m² · '+(l?esc(l.nome_lote)+' · '+nf(l.biometria,0)+' g · '+nf(l.biomassa,0)+' kg · '+nf(l.populacao_atual)+' un · '+(ind(l).dc??'—')+' dias · FCA '+nf(ind(l).fca,2)+' · custo/kg '+rs(ind(l).ckg)+' · resultado '+rs(ind(l).res):esc(t.os_status||'Livre')+(t.nome_lote_preparo?' · '+esc(t.nome_lote_preparo):''));
+      pg.on('mouseover',()=>{dc.innerHTML=txt;pg.setStyle({weight:3})});pg.on('mouseout',()=>pg.setStyle({weight:1.5}));
+      pg.on('click',e=>{dc.innerHTML=txt;if(l)fichaLote(l);else if(t.os_status==='Em preparação'){const b=document.createElement('span');b.style.cssText='position:absolute;left:'+e.originalEvent.pageX+'px;top:'+e.originalEvent.pageY+'px';document.body.appendChild(b);menuAcoesPrep(t,b);setTimeout(()=>b.remove(),50)}else editarTanque(t)});
+    });
+    box.querySelector('#mleg').innerHTML=MAPA_COR==='sit'?'<span class="lg ok"></span>Ocupado <span class="lg am"></span>Em preparação <span class="lg cz"></span>Livre':MAPA_COR==='res'?'<span class="lg" style="background:#1f9d55"></span>Positivo <span class="lg" style="background:#d63b3b"></span>Negativo':(MAPA_COR==='ckg'?'verde = menor custo/kg · vermelho = maior':'vermelho = menor biomassa · verde = maior');
+    return lst;
+  }
+  const lst=desenhar();
+  sel.onchange=()=>{MAPA_COR=sel.value;ls.set('gp_mapa_cor',MAPA_COR);desenhar()};
+  const b=L.latLngBounds(Object.values(MAPA_GEO).flat());m.fitBounds(b,{padding:[6,6]});tam();
+  setTimeout(()=>m.invalidateSize(),150);
+  const falta=T.filter(t=>!MAPA_GEO[t.nome_tanque]).map(t=>t.nome_tanque);if(falta.length)dc.innerHTML+='<br><small>Ainda sem contorno no mapa: '+esc(falta.join(', '))+'.</small>';
+}
+function mapaAereo(box){
+  const T=all('viveiros');
+  box.innerHTML='<div class="aereo"><img src="mapa_tanques.jpg" alt="Mapa da Fazenda Paraíso" onerror="this.parentNode.innerHTML=\'<div class=vazio>Imagem do mapa indisponível.</div>\'">'+
+   T.filter(t=>MAPA_POS[t.nome_tanque]).map(t=>{const[x,y]=MAPA_POS[t.nome_tanque];const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;
+    const cl=l?'ok':t.os_status==='Em preparação'?'am':'cz';
+    return '<button class="pin '+cl+'" style="left:'+x+'%;top:'+y+'%" data-t="'+esc(t._id)+'">'+esc(t.nome_tanque)+(l?'<small>'+nf(l.biomassa,0)+' kg</small>':'')+'</button>'}).join('')+'</div><div class="dica" id="dc"></div>';
+  const dc=box.querySelector('#dc');
+  box.querySelectorAll('.pin').forEach(b=>{const t=get('viveiros',b.dataset.t);const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;
+    b.onmouseenter=()=>{dc.innerHTML='<b>'+esc(t.nome_tanque)+'</b> · '+nf(t['tamanho_m²'])+' m² · '+(l?esc(l.nome_lote)+' · '+nf(l.biometria,0)+' g · '+nf(l.biomassa,0)+' kg · '+nf(l.populacao_atual)+' un · '+(ind(l).dc??'—')+' dias · FCA '+nf(ind(l).fca,2):esc(t.os_status||'Livre')+(t.nome_lote_preparo?' · '+esc(t.nome_lote_preparo):''))};
+    b.onclick=e=>{e.stopPropagation();if(l)fichaLote(l);else if(t.os_status==='Em preparação')menuAcoesPrep(t,b);else editarTanque(t)}});
+}
+function menuFlutuante(btn,itens){
+  document.querySelectorAll('.menuAc').forEach(m=>m.remove());
+  const m=document.createElement('div');m.className='menuAc';m.innerHTML=itens.map((it,i)=>'<button data-i="'+i+'" class="'+(it.er?'er':'')+'">'+esc(it.t)+'</button>').join('');
+  document.body.appendChild(m);const r=btn.getBoundingClientRect();m.style.top=(r.bottom+scrollY+4)+'px';m.style.left=Math.min(r.left+scrollX,innerWidth-m.offsetWidth-8)+'px';
+  m.querySelectorAll('button').forEach(b=>b.onclick=e=>{e.stopPropagation();m.remove();itens[+b.dataset.i].fn()});
+  setTimeout(()=>document.addEventListener('click',function fx(){m.remove();document.removeEventListener('click',fx)}),0);
+}
+function menuAcoes(l,btn){if(!l)return;menuFlutuante(btn,[
+  {t:'Informações do lote',fn:()=>fichaLote(l)},{t:'Lançar biometria',fn:()=>lancarBiometria(l._id)},{t:'Lançar mortalidade',fn:()=>NAV.ir('Mortalidade',telaMortalidade,'📉')},
+  {t:'Transferir tanque',fn:()=>NAV.ir('Transferência',telaTransferencia,'🔄')},{t:'Lançar despesca',fn:()=>lancarDespesca(l._id)},{t:'Editar lote / ajustes de pop. e sobrev.',fn:()=>editarLote(l)}])}
+function menuAcoesPrep(t,btn){if(!t)return;menuFlutuante(btn,[
+  {t:'Povoar este tanque (novo lote)',fn:()=>novoLote({tanque:t._id,nome:t.nome_lote_preparo})},
+  {t:'Cancelar preparação',er:1,fn:()=>confirmar('O tanque <b>'+esc(t.nome_tanque)+'</b> volta a ficar <b>Livre</b>. Confirma?',async()=>{Object.assign(t,{os_status:'Livre',data_inicio_preparacao:null,nome_lote_preparo:null});await salvar('viveiros',t);NAV.re()},{sim:'Cancelar preparação'})}])}
+function prepararTanque(){
+  const j=janela('Tanque em preparação','<div id="fm"></div><div id="lst" style="margin-top:10px"></div>',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Criar',fn:f=>gravar(f)}]});
+  const F=formulario(j.el.querySelector('#fm'),[{k:'data',r:'Data início',t:'dt',v:hoje(),s:'s4'},{k:'tipo',r:'Tipo dos tanques',t:'sel',o:opT(OP.tipoTanque),v:'Escavado',s:'s4'},{k:'n',r:'Número de tanques',t:'int',v:1,s:'s4'}]);
+  const lst=j.el.querySelector('#lst');
+  const livres=()=>opTanques(t=>t.os_status==='Livre'&&(t.os_tipo_tanque||'Escavado')===F.get('tipo'));
+  function montar(){
+    const n=Math.max(0,Math.min(30,Math.round(F.get('n')||0)));
+    const ant=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:x.querySelector('input').value}));
+    const ops=livres();lst.innerHTML='';
+    if(!ops.length){lst.innerHTML='<div class="msg">Não há tanques livres do tipo '+esc(F.get('tipo')||'—')+'.</div>';return}
+    for(let i=0;i<n;i++){const a=ant[i]||{};const d=document.createElement('div');d.className='form';d.style.marginBottom='8px';
+      d.innerHTML=campoHtml({k:'t'+i,r:'Tanque '+(i+1),t:'sel',s:'s6'})+campoHtml({k:'nm'+i,r:'Nome do lote (opcional)',v:a.nm,s:'s6'});lst.appendChild(d);
+      criarCaixa(d.querySelector('.cx'),{opcoes:ops,valor:a.t,ph:'Tanque livre'});ativarCampos(d)}
+  }
+  F.on('n','input',montar);F.on('tipo','change',montar);montar();
+  async function gravar(fechar){
+    const d=F.dados();const L=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:x.querySelector('input').value.trim()})).filter(x=>x.t);
+    if(!d.data||!L.length)return aviso('Informe a data e ao menos um tanque.',true);
+    if(new Set(L.map(x=>x.t)).size<L.length)return aviso('O mesmo tanque foi informado mais de uma vez.',true);
+    for(const x of L){const t=get('viveiros',x.t);Object.assign(t,{os_status:'Em preparação',data_inicio_preparacao:d.data,nome_lote_preparo:x.nm||null});await salvar('viveiros',t)}
+    fechar();aviso(L.length+' tanque(s) em preparação.');PAINEL.modo='prep';PAINEL.vis='lista';ls.set('gp_painel',PAINEL);NAV.re();
+  }
 }
 function mapaTanques(box){
   const lin=all('linha1').sort((a,b)=>(a.numero_linha||0)-(b.numero_linha||0));const T=all('viveiros');
   const grupos=lin.map(l=>({l,t:T.filter(t=>String(t.fk_linha)===String(l._id))}));const sem=T.filter(t=>!lin.some(l=>String(l._id)===String(t.fk_linha)));if(sem.length)grupos.push({l:{nome_linha:'Sem linha'},t:sem});
   box.innerHTML=grupos.map(g=>'<div class="lin"><h4>Linha '+esc(g.l.nome_linha)+'</h4><div class="tqs">'+g.t.sort((a,b)=>(a.posicao||0)-(b.posicao||0)||String(a.nome_tanque).localeCompare(b.nome_tanque,'pt',{numeric:true})).map(t=>{const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;const i=l?ind(l):null;
-    return '<div class="tq '+(l?'':t.os_status==='Em preparação'?'prep':'livre')+'" data-t="'+esc(t._id)+'"><div class="l2"><b>'+esc(t.nome_tanque)+'</b><span>'+nf(t['tamanho_m²'])+' m²</span></div>'+(l?'<div>'+esc(l.nome_lote)+'</div><div class="l2"><span>'+nf(l.biometria,0)+' g</span><span>'+nf(l.biomassa,0)+' kg</span></div><div class="l2"><span>'+nf(l.populacao_atual)+' un</span><span>'+(i.dc??'—')+' dias</span></div>':'<div>'+esc(t.os_status||'Livre')+'</div>')+'</div>'}).join('')+'</div></div>').join('');
-  box.querySelectorAll('.tq').forEach(d=>d.onclick=()=>{const t=get('viveiros',d.dataset.t);if(t.fk_lote_atual&&t.os_status==='Ocupado')fichaLote(get('lote',t.fk_lote_atual));else editarTanque(t)});
+    return '<div class="tq '+(l?'':t.os_status==='Em preparação'?'prep':'livre')+'" data-t="'+esc(t._id)+'"><div class="l2"><b>'+esc(t.nome_tanque)+'</b><span>'+nf(t['tamanho_m²'])+' m²</span></div>'+(l?'<div>'+esc(l.nome_lote)+'</div><div class="l2"><span>'+nf(l.biometria,0)+' g</span><span>'+nf(l.biomassa,0)+' kg</span></div><div class="l2"><span>'+nf(l.populacao_atual)+' un</span><span>'+(i.dc??'—')+' dias</span></div>':t.os_status==='Em preparação'?'<div>Em preparação'+(t.data_inicio_preparacao?' · '+dias(t.data_inicio_preparacao,hoje())+' dias':'')+'</div>'+(t.nome_lote_preparo?'<div>'+esc(t.nome_lote_preparo)+'</div>':''):'<div>'+esc(t.os_status||'Livre')+'</div>')+'</div>'}).join('')+'</div></div>').join('');
+  box.querySelectorAll('.tq').forEach(d=>d.onclick=()=>{const t=get('viveiros',d.dataset.t);if(t.fk_lote_atual&&t.os_status==='Ocupado')fichaLote(get('lote',t.fk_lote_atual));else if(t.os_status==='Em preparação')menuAcoesPrep(t,d);else editarTanque(t)});
 }
 
 /* ---------- Lotes ---------- */
@@ -593,14 +815,15 @@ function editarLote(l){
   const F=formulario(j.el,[{k:'nome_lote',r:'Nome do lote',v:l.nome_lote,s:'s8'},{k:'os_status',r:'Status',t:'sel',o:opT(OP.statusLote),v:l.os_status,s:'s4'},{k:'os_especie',r:'Espécie',t:'sel',o:opT(OP.especies),v:l.os_especie,s:'s4'},{k:'os_fase',r:'Fase',t:'sel',o:opT(OP.fases),v:l.os_fase,s:'s4'},{k:'os_classificacao',r:'Classificação',t:'sel',o:opT(OP.classif),v:l.os_classificacao,s:'s4'},
    {k:'data_povoamento_tanque',r:'Data de povoamento',t:'dt',v:l.data_povoamento_tanque,s:'s4'},{k:'populacao_atual',r:'População atual (un)',t:'int',v:l.populacao_atual,s:'s4'},{k:'biometria',r:'Biometria (g)',t:'num',v:l.biometria,d:1,s:'s4'},{k:'preco_kg',r:'Preço de venda (R$/kg)',t:'num',v:l.preco_kg,s:'s4'},{k:'fk_parceiro',r:'Fornecedor',t:'sel',o:opParc(),v:l.fk_parceiro,s:'s8'},{k:'observacoes',r:'Observações',t:'area',v:l.observacoes,s:'s12'}]);
 }
-function novoLote(){
+function novoLote(pre){
+  pre=pre&&pre.tanque?pre:{};
   const U=ult('lote',{os_especie:'Tambatinga',os_fase:'Alevino',preco_kg:13});
   const j=janela('Novo lote (povoamento)','<div id="fm"></div><div class="caixa" style="margin-top:12px"><h3>Distribuição nos tanques</h3><div id="dist"></div><button class="btn sec pq" id="add">+ Adicionar tanque</button></div>',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:f=>gravar(f)}]});
-  const F=formulario(j.el.querySelector('#fm'),[{k:'nome',r:'Nome do lote',v:'Lote '+String(all('lote').filter(l=>l.os_status==='Lote pai').length+1).padStart(2,'0'),s:'s4'},{k:'os_especie',r:'Espécie',t:'sel',o:opT(OP.especies),v:U.os_especie,s:'s4'},{k:'os_fase',r:'Fase',t:'sel',o:opT(OP.fases),v:U.os_fase,s:'s4'},
+  const F=formulario(j.el.querySelector('#fm'),[{k:'nome',r:'Nome do lote',v:pre.nome||('Lote '+String(all('lote').filter(l=>l.os_status==='Lote pai').length+1).padStart(2,'0')),s:'s4'},{k:'os_especie',r:'Espécie',t:'sel',o:opT(OP.especies),v:U.os_especie,s:'s4'},{k:'os_fase',r:'Fase',t:'sel',o:opT(OP.fases),v:U.os_fase,s:'s4'},
    {k:'data',r:'Data de povoamento',t:'dt',v:hoje(),s:'s4'},{k:'bio',r:'Biometria inicial (g)',t:'num',d:1,v:U.bio,s:'s4'},{k:'preco_kg',r:'Preço de venda (R$/kg)',t:'num',v:U.preco_kg,s:'s4'},
    {k:'fk_parceiro',r:'Fornecedor de alevinos',t:'sel',o:opParc(p=>/alevino|larva/i.test(p.os_tipo_parceiro||'')),v:U.fk_parceiro,s:'s6'},{k:'valor',r:'Valor total dos alevinos (R$)',t:'num',s:'s3'},{k:'status_pg',r:'Pagamento',t:'sel',o:opT(['A pagar','Pago']),v:'A pagar',s:'s3'}]);
   const dist=j.el.querySelector('#dist');let n=0;
-  const add=()=>{n++;const d=document.createElement('div');d.className='form';d.style.marginBottom='8px';d.innerHTML=campoHtml({k:'t'+n,r:'Tanque',t:'sel',s:'s8'})+campoHtml({k:'q'+n,r:'Quantidade (un)',t:'int',s:'s4'});dist.appendChild(d);criarCaixa(d.querySelector('[data-campo="t'+n+'"]'),{opcoes:opTanques(t=>t.os_status!=='Ocupado'),ph:'Tanque livre'});ativarCampos(d)};
+  const add=()=>{n++;const d=document.createElement('div');d.className='form';d.style.marginBottom='8px';d.innerHTML=campoHtml({k:'t'+n,r:'Tanque',t:'sel',s:'s8'})+campoHtml({k:'q'+n,r:'Quantidade (un)',t:'int',s:'s4'});dist.appendChild(d);criarCaixa(d.querySelector('[data-campo="t'+n+'"]'),{opcoes:opTanques(t=>t.os_status!=='Ocupado'),valor:n===1?pre.tanque:undefined,ph:'Tanque livre'});ativarCampos(d)};
   add();j.el.querySelector('#add').onclick=add;
   async function gravar(fechar){
     const d=F.dados();const linhas=[...dist.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),q:pn(x.querySelector('input').value)})).filter(x=>x.t&&x.q>0);
@@ -609,8 +832,8 @@ function novoLote(){
     const tot=linhas.reduce((a,x)=>a+x.q,0),bio=d.bio||0,val=d.valor||0;
     const pai=await salvar('lote',{nome_lote:d.nome,os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Lote pai',data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:tot,populacao_atual:tot,biometria:bio,biomassa:tot*bio/1000,custo_total:val,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe'});
     for(const x of linhas){const t=get('viveiros',x.t);const p=x.q/tot;
-      const l=await salvar('lote',{nome_lote:d.nome+' ['+t.nome_tanque+']',os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Povoado',fk_tanque:t._id,fk_lote_pai:pai._id,data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:x.q,populacao_atual:x.q,biometria:bio,biomassa:x.q*bio/1000,biomassa_inicial:x.q*bio/1000,custo_total:val*p,racao_fca:0,sobrev_estat:1,preco_kg:d.preco_kg,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe'});
-      Object.assign(t,{os_status:'Ocupado',fk_lote_atual:l._id,ciclo_tanque:(+t.ciclo_tanque||0)+1});await salvar('viveiros',t)}
+      const l=await salvar('lote',{nome_lote:d.nome+' ['+t.nome_tanque+']',os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Povoado',fk_tanque:t._id,fk_lote_pai:pai._id,data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:x.q,populacao_atual:x.q,biometria:bio,biomassa:x.q*bio/1000,biomassa_inicial:x.q*bio/1000,custo_total:val*p,racao_fca:0,sobrev_estat:1,sobrev_rest:1,preco_kg:d.preco_kg,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe',data_inicio_preparacao:t.data_inicio_preparacao||null,fk_tanque_inicial:t._id});
+      Object.assign(t,{os_status:'Ocupado',fk_lote_atual:l._id,ciclo_tanque:(+t.ciclo_tanque||0)+1,data_inicio_preparacao:null,nome_lote_preparo:null});await salvar('viveiros',t)}
     if(val>0)await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:d.status_pg,os_categoria:'Despesas variáveis diretas',valor:val,descricao:'Alevinos - '+d.nome+' ('+nf(tot)+' un)',fk_parceiro:d.fk_parceiro,data_cobranca:d.data,data_entrada:d.data,data_pagamento:d.status_pg==='Pago'?d.data:null,parcela:1,custo_povoamento:true,fk_lote:[pai._id],fk_conta_bancaria:contaPadrao()});
     gUlt('lote',{os_especie:d.os_especie,os_fase:d.os_fase,preco_kg:d.preco_kg,bio:d.bio,fk_parceiro:d.fk_parceiro});
     fechar();aviso(d.nome+' povoado em '+linhas.length+' tanque(s), '+nf(tot)+' un.');NAV.re();
