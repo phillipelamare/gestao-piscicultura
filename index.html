@@ -730,7 +730,7 @@ function mapaSatelite(box){
   sel.onchange=()=>{MAPA_COR=sel.value;ls.set('gp_mapa_cor',MAPA_COR);desenhar()};
   const b=L.latLngBounds(Object.values(MAPA_GEO).flat());m.fitBounds(b,{padding:[6,6]});tam();
   setTimeout(()=>m.invalidateSize(),150);
-  const falta=T.filter(t=>!MAPA_GEO[t.nome_tanque]).map(t=>t.nome_tanque);if(falta.length)dc.innerHTML+='<br><small>Ainda sem contorno no mapa: '+esc(falta.join(', '))+'.</small>';
+  const falta=T.filter(t=>!MAPA_GEO[t.nome_tanque]&&t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque)).map(t=>t.nome_tanque);if(falta.length)dc.innerHTML+='<br><small>Ainda sem contorno no mapa: '+esc(falta.join(', '))+'.</small>';
 }
 function mapaAereo(box){
   const T=all('viveiros');
