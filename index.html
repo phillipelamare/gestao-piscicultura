@@ -610,7 +610,7 @@ const MP_CUSTOS_URL='https://xvk7-9i1m-os9b.b2.xano.io/api:yrj-u_J0/custo_por_lo
 async function importarCustosMP(){
   const emp=(all('lote').find(l=>l.fk_empresa)||{}).fk_empresa;if(!emp)return aviso('Empresa do Meu Pescado não encontrada nos lotes importados.',true);
   const ids=all('lote').filter(l=>!l.excluido&&String(l._id).includes('x')).map(l=>String(l._id));const res={};let ok=0,er=0,i=0;
-  const trab=async()=>{while(i<ids.length){const id=ids[i++];try{const r=await fetch(MP_CUSTOS_URL+'?fk_empresa='+encodeURIComponent(emp)+'&fk_lote='+encodeURIComponent(id));if(!r.ok)throw 0;const j=await r.json();if(Array.isArray(j)&&j.length)res[id]=j.map(x=>({c:x.categoria||'Outros',v:Math.round((+x.valor_lote||0)*100)/100,d:(Array.isArray(x.data)?x.data.slice().sort().pop():'')||''}));ok++}catch(e){er++}if((ok+er)%20===0)aviso('Importando custos do Meu Pescado… '+(ok+er)+'/'+ids.length)}};
+  const trab=async()=>{while(i<ids.length){const id=ids[i++];try{const r=await fetch(MP_CUSTOS_URL+'?fk_empresa='+encodeURIComponent(emp)+'&fk_lote='+encodeURIComponent(id));if(!r.ok)throw 0;const j=await r.json();if(Array.isArray(j)&&j.length)res[id]=j.map(x=>({c:x.categoria||'Outros',v:+(+x.valor_lote||0).toFixed(6),d:(Array.isArray(x.data)?x.data.slice().sort().pop():'')||''}));ok++}catch(e){er++}if((ok+er)%20===0)aviso('Importando custos do Meu Pescado… '+(ok+er)+'/'+ids.length)}};
   await Promise.all([trab(),trab(),trab(),trab()]);
   if(!ok)return aviso('Não foi possível acessar os custos do Meu Pescado agora.',true);
   const ant=get('config','custos_mp')||{};const lotes=Object.assign({},ant.lotes||{},res);
