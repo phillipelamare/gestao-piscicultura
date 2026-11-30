@@ -512,11 +512,11 @@ function telaCustosLote(el){
   const rat={};all('fluxocaixa').forEach(f=>(f.rateio||[]).forEach(x=>{rat[x.l]=(rat[x.l]||0)+(+x.v||0)}));
   const nd={};all('fluxocaixa').forEach(f=>lotesDoFluxo(f).forEach(id=>{nd[id]=(nd[id]||0)+1}));
   tabela(el,{titulo:'Custos por lote',linhas:()=>povoados(),filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'li',t:'Linha',f:l=>{const t=get('viveiros',l.fk_tanque);return t?(get('linha1',t.fk_linha)||{}).nome_linha:null}}],
-   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(1),tot:1},{t:'Ração (kg)',f:l=>+l.racao_fca||0,...fN(1),tot:1},{t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1},{t:'Dif. p/ Meu Pescado',f:l=>{const x=(divergMP().lotes||{})[l._id];return x?x.dif:null},fmt:v=>v==null?(divergMP().em?'<span style="color:#2f8f3a">ok</span>':'—'):'<b style="color:#b3262d">'+rs(v)+'</b>',n:1},{t:'Custo/kg',f:l=>ind(l).ckg,...fR},
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(1),tot:1},{t:'Ração (kg)',f:l=>+l.racao_fca||0,...fN(1),tot:1},{t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1},{t:'Custo/kg',f:l=>ind(l).ckg,...fR},
      {t:'Despesas rateadas (lançadas aqui)',f:l=>rat[l._id]||0,...fR,tot:1},{t:'Nº de despesas rateadas',f:l=>nd[l._id]||0,...fN(),tot:1},{t:'% do custo total',f:l=>{const t=povoados().reduce((a,x)=>a+(+x.custo_total||0),0);return t?(+l.custo_total||0)/t:null},fmt:v=>pc(v),n:1}],ord:0,dir:1,onLinha:l=>relatorioCustosLote(l)});
-  const dv=divergMP(),n=Object.keys(dv.lotes||{}).length;
-  el.insertAdjacentHTML('afterbegin','<div class="dica" style="'+(n?'background:#fdecec':'')+'">Conferência com o Meu Pescado'+(dv.em?' em '+df(dv.em):' ainda não feita')+': '+(dv.em?(n?'<b>'+n+' lote(s) com diferença</b> entre custo em cultivo e cultivo + variável do Meu Pescado.':'nenhuma divergência acima de 1% (mín. R$ 50).'):'')+' <button class="btn pq sec" id="cfmp">Conferir agora</button></div>');
-  el.querySelector('#cfmp').onclick=async()=>{aviso('Atualizando e conferindo com o Meu Pescado…');await importarCustosMP(true);await verificarDivergencias();NAV.re();aviso('Conferência concluída.')};
+  const cm=get('config','custos_mp');
+  el.insertAdjacentHTML('afterbegin','<div class="dica">Custos variáveis do Meu Pescado '+(cm?'atualizados em '+df(d10(cm.gerado_em))+' às '+String(cm.gerado_em).slice(11,16)+' (UTC)':'ainda não importados')+' · atualização automática 1x por dia. <button class="btn pq sec" id="cfmp">Atualizar agora</button></div>');
+  el.querySelector('#cfmp').onclick=async()=>{await importarCustosMP();NAV.re()};
 }
 function telaRelatorios(el){menu(el,[{t:'DRE',s:'FINANCEIRO',e:'🏛️',c:'c1',fn:telaDRE},{t:'Custos de produção',s:'MENSAL',e:'📊',c:'c4',fn:telaCustosProd},{t:'Custos por lote',s:'RATEIO',e:'🐟',c:'c2',fn:telaCustosLote},{t:'Biometria por tanque',s:'PRODUÇÃO',e:'⚖️',c:'c3',fn:telaBiometriaTanque}])}
 
@@ -619,15 +619,8 @@ async function importarCustosMP(silencioso){
   const ant=get('config','custos_mp')||{};const lotes=Object.assign({},ant.lotes||{},res);
   await salvar('config',{_id:'custos_mp',gerado_em:new Date().toISOString(),lotes});
   if(!silencioso)aviso('Custos variáveis importados: '+Object.keys(res).length+' lote(s) com custos'+(er?' · '+er+' falha(s)':'')+'.');return true}
-/* Conferência: custo total pelo critério do Meu Pescado (cultivo + variável) x custo em cultivo do lote */
-const divergMP=()=>(ls.get('gp_diverg',{})||{});
-async function verificarDivergencias(){
-  const d={};for(const l of povoados()){await carregarHistLote(l);const K=custosDoLote(l);if(!K.mp)continue;const t=K.sR+K.sC+K.sV,ct=+l.custo_total||0,df_=t-ct;if(Math.abs(df_)>Math.max(50,Math.abs(ct)*0.01))d[l._id]={dif:df_,mp:t,ct}}
-  ls.set('gp_diverg',{em:hoje(),lotes:d});return d}
 async function autoCustosMP(){
-  if(SIM||!DB.sb)return;try{const c=get('config','custos_mp');let novo=false;
-  if(!c||d10(c.gerado_em)!==hoje())novo=await importarCustosMP(true);
-  if(novo||divergMP().em!==hoje()){const d=await verificarDivergencias();const n=Object.keys(d).length;if(n)aviso('Conferência com o Meu Pescado: '+n+' lote(s) com custo divergente. Veja Relatórios › Custos por lote.',true)}}catch(e){console.warn('autoCustosMP',e)}}
+  if(SIM||!DB.sb)return;try{const c=get('config','custos_mp');if(!c||d10(c.gerado_em)!==hoje())await importarCustosMP(true)}catch(e){console.warn('autoCustosMP',e)}}
 
 const HIST_LOTE=new Set();
 async function carregarHistLote(l){const id=String(l._id);if(SIM||HIST_LOTE.has(id)||!DB.sb)return;
@@ -1463,7 +1456,7 @@ function lancarDespesca(loteId){
     if(!comp&&un>l.populacao_atual)return aviso('A população despescada é maior que a população do lote ('+nf(l.populacao_atual)+').',true);
     const p=comp?1:un/(l.populacao_atual||1),custo=(+l.custo_total||0)*p,rac=(+l.racao_fca||0)*p,valor=d.kg*(d.preco||0);
     const lv=await salvar('lotevendidos',{data_despesca:d.data,data_venda:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,nome_lote:l.nome_lote,os_tipo_despesca:d.tipo,biomassa:d.kg,populacao:un,biometria:d.bio||l.biometria,valor_venda:valor,custo_lote:custo,racao_fca:rac,resultado:valor-custo,fk_comprador:d.comp,os_classificacao:d.cl,quantidade_caixas:d.cx,observacoes:d.obs,os_fase:l.os_fase,os_tipo_produto:'Peixe'});
-    await salvar('despesca',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biomassa_despescada:d.kg,populacao_despescada:un,biometria:d.bio,os_tipo_despesca:d.tipo,fk_lote_vendido:lv._id,observacoes:d.obs,populacao_atual:l.populacao_atual,biomassa_atual:l.biomassa});
+    await salvar('despesca',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biomassa_despescada:d.kg,populacao_despescada:un,porcentagem:p,biometria:d.bio,os_tipo_despesca:d.tipo,fk_lote_vendido:lv._id,observacoes:d.obs,populacao_atual:l.populacao_atual,biomassa_atual:l.biomassa});
     if(valor>0){const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Entrada',os_status:d.stp,os_categoria:'Receitas operacionais',valor,descricao:'Venda de peixe - '+l.nome_lote+' ('+nf(d.kg,1)+' kg)',fk_parceiro:d.comp,data_entrada:d.data,data_cobranca:d.stp==='Recebido'?d.data:d.venc,data_pagamento:d.stp==='Recebido'?d.data:null,os_forma_pagamento:d.forma,parcela:1,fk_lote:[l._id],fk_lote_vendido:[lv._id],fk_conta_bancaria:contaPadrao()});lv.fk_fluxo_caixa=[fc._id];await salvar('lotevendidos',lv);if(d.stp==='Recebido')await moverConta(fc,1)}
     if(comp){Object.assign(l,{populacao_atual:0,biomassa:0,custo_total:0,racao_fca:0,os_status:'Vendido',data_fim_cultivo:d.data});const t=get('viveiros',l.fk_tanque);if(t){t.os_status='Livre';t.fk_lote_atual=null;await salvar('viveiros',t)}}
     else{l.populacao_atual-=un;l.biomassa=Math.max(0,(+l.biomassa||0)-d.kg);l.custo_total-=custo;l.racao_fca-=rac}
