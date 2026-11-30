@@ -167,6 +167,51 @@ td .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;f
 .menuAc button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:7px;font-size:14px;color:var(--ink)}
 .menuAc button:hover{background:var(--az3)}.menuAc button.er{color:var(--er)}
 /* mapa de satélite */
+.mpw{position:relative;height:640px;border-radius:12px;overflow:hidden;border:1px solid var(--lin);font-family:inherit}
+.mpw .sat{height:100%;border:0;border-radius:0}
+.mpw .mq{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle;flex:none}
+.mp-tit{position:absolute;z-index:500;left:10px;top:10px;background:#fff;border-radius:9px;padding:6px 12px 6px 6px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.mp-tit .mp-ic{background:#0b4f6c;color:#f5a623;border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+.mp-tit small{display:block;color:#e07a1f;font-size:9.5px;font-weight:700;letter-spacing:.3px}.mp-tit b{font-size:14px;color:#123}
+.mp-ctl{position:absolute;z-index:500;right:10px;top:10px;display:flex;gap:6px}
+.mp-ctl label{background:#fff;border-radius:9px;padding:5px 8px;display:flex;align-items:center;gap:6px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.mp-ctl small{font-size:9px;color:#7a8794;font-weight:700}.mp-ctl select{border:1px solid #d5dde5;border-radius:6px;padding:4px 6px;font-size:13px;font-weight:600}
+.mp-lat{position:absolute;z-index:500;left:10px;top:58px;bottom:10px;width:200px;background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:flex;flex-direction:column;padding:8px;gap:7px}
+.mp-kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.mp-kpi div{background:#0b5d7d;color:#fff;border-radius:7px;text-align:center;padding:5px 2px}
+.mp-kpi b{display:block;font-size:14px}.mp-kpi small{font-size:9.5px;opacity:.9}
+#mbu{border:1px solid #d5dde5;border-radius:7px;padding:6px 8px;font-size:12.5px;background:#f6f8fa}
+.mp-lst{flex:1;overflow:auto;margin:0 -4px;padding:0 4px}
+.mp-lst .mh{font-size:9.5px;font-weight:700;color:#7a8794;display:flex;justify-content:space-between;margin:6px 2px 2px}
+.mp-lst .mi{display:flex;gap:4px;align-items:flex-start;padding:5px 4px;border-radius:6px;cursor:pointer}.mp-lst .mi .mq{margin-top:4px}
+.mp-lst .mi:hover{background:#f0f4f7}.mp-lst .mi.on{background:#e6eef4}.mp-lst .mi.off{opacity:.4}
+.mp-lst .mi b{display:block;font-size:12.5px}.mp-lst .mi small{font-size:10.5px;color:#6b7884}
+.mp-bt{background:#fff;border:1px solid #cfd8e0;border-radius:7px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;color:#123}
+.mp-bt.pri{background:#0b5d7d;color:#fff;border-color:#0b5d7d}
+.mp-leg{position:absolute;z-index:500;left:220px;bottom:10px;width:170px;background:#fff;border-radius:9px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:11px}
+.mp-leg .lt{display:block;font-size:9.5px;font-weight:700;color:#7a8794;margin-bottom:5px}.mp-leg .dc,.mp-det .dc{display:block;color:#7a8794;font-size:10px;margin-top:4px}
+.mp-leg .gbar{height:7px;border-radius:4px}.mp-leg .v1{display:block;margin-top:4px}
+.mp-leg .rng{position:relative;height:14px;margin-top:-10px}
+.mp-leg .rng input{position:absolute;left:-2px;width:calc(100% + 4px);top:0;margin:0;pointer-events:none;background:none;-webkit-appearance:none;appearance:none;height:14px}
+.mp-leg .rng input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid #123;cursor:pointer;margin-top:5px}
+.mp-leg .rng input::-moz-range-thumb{pointer-events:auto;width:10px;height:10px;border:0;background:#123;clip-path:polygon(50% 0,100% 100%,0 100%);cursor:pointer}
+.mp-leg .rng input::-webkit-slider-runnable-track{background:none}.mp-leg .rng input::-moz-range-track{background:none}
+.mp-leg .mm{display:flex;justify-content:space-between;font-size:10.5px}.mp-leg .sd{margin-top:4px;color:#7a8794;font-size:10px}
+.mp-leg .chips,.mp-det .chips{display:flex;gap:4px;flex-wrap:wrap}
+.mpw .chip{border:1px solid #d5dde5;background:#f6f8fa;border-radius:12px;padding:2px 8px;font-size:11px;cursor:pointer;display:inline-flex;align-items:center}
+.mpw button.chip.off{opacity:.4;text-decoration:line-through}
+.mp-det{position:absolute;z-index:600;right:10px;top:56px;width:215px;background:#fff;border-radius:10px;padding:10px;box-shadow:0 2px 12px rgba(0,0,0,.28);max-height:calc(100% - 110px);overflow:auto}
+.mp-det .x{position:absolute;right:8px;top:8px;border:0;background:#eef2f5;border-radius:6px;width:24px;height:24px;cursor:pointer}
+.mp-det .ln{font-size:9.5px;color:#e07a1f;font-weight:700}.mp-det h3{margin:0 0 6px;font-size:18px}
+.mp-det .grd{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}.mp-det .grd div{background:#f3f6f8;border-radius:6px;padding:5px 6px}
+.mp-det .grd small{display:block;font-size:8.5px;color:#7a8794;font-weight:700}.mp-det .grd b{font-size:12.5px}.mp-det .acs{margin-top:8px}
+.mp-bts{position:absolute;z-index:500;right:58px;bottom:12px;display:flex;gap:6px}
+.leaflet-tooltip.mplab{background:#0b3f5c;color:#fff;border:0;border-radius:6px;padding:3px 7px;box-shadow:0 2px 6px rgba(0,0,0,.35);line-height:1.25;font-size:11px;cursor:pointer}
+.leaflet-tooltip.mplab:before{border-top-color:#0b3f5c}.leaflet-tooltip.mplab.sel{outline:2px solid #fff}
+.leaflet-tooltip.mplab .e0{font-size:8.5px;opacity:.8}.leaflet-tooltip.mplab .e1{font-weight:800}.leaflet-tooltip.mplab .e2{color:#f5a623;font-weight:700;font-size:10.5px}
+.leaflet-tooltip.mplab.off{display:none}
+@media(max-width:800px){.mpw{height:auto;overflow:visible;border:0}.mpw .sat{height:440px;border-radius:12px;border:1px solid var(--lin)}
+ .mp-lat,.mp-leg,.mp-det{position:static;width:auto;margin-top:8px;box-shadow:0 1px 4px rgba(0,0,0,.15)}.mp-lat{max-height:360px}
+ .mp-ctl{top:10px;right:10px;flex-direction:column}.mp-tit{display:none}.mp-bts{bottom:auto;top:452px;right:auto;left:0;position:static;margin-top:8px}}
 .sat{height:560px;border-radius:12px;border:1px solid var(--lin);overflow:hidden}
 @media(max-width:700px){.sat{height:420px}}
 .mapabar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:13.5px}
@@ -701,36 +746,112 @@ function lotesPainel(box){
 const MAPA_POS={'C4':[38.44,19.77],'C3':[33.52,30.94],'C2':[25.62,39.24],'C1':[14.69,44.98],'RE3':[52.89,37.50],'C6':[81.88,34.02],'C5':[79.92,37.50],'RE2':[29.77,58.91],'RE1':[10.08,75.10],'B1':[25.94,76.33],'B2':[37.89,76.64],'B3':[44.30,72.85],'B4':[47.73,72.95],'B5':[51.33,72.95],'B6':[54.92,73.05],'B7':[58.91,64.96],'B8':[62.03,74.49],'B9':[70.94,71.00],'B10':[79.69,60.96],'B11':[80.00,66.29],'B12':[80.39,71.93],'B13':[80.70,77.36],'A1':[16.33,84.63],'A2':[19.22,84.73],'A3':[22.27,84.94],'A4':[25.31,84.94],'A5':[28.36,84.94],'A6':[31.41,85.04],'A7':[34.84,85.25],'A8':[38.12,85.04],'A9':[41.48,85.04],'A10':[44.92,84.94],'A11':[48.59,84.84],'A12':[51.95,84.94],'A13':[55.47,84.94],'A14':[59.06,85.14],'A15':[62.19,85.25],'A16':[64.77,85.45],'A17':[67.73,85.45],'A18':[74.22,83.30],'A19':[74.84,91.50],'A20':[82.58,81.66],'A21':[82.58,85.35],'A22':[82.66,89.04],'A23':[82.73,92.83],'D1':[21.56,95.49],'D2':[28.59,95.08],'D3':[38.12,95.18]};
 /* contornos dos tanques (lat, lng) desenhados sobre o satélite em 29/11/2026 */
 const MAPA_GEO={"A1":[[-5.5277868,-48.551202],[-5.5278402,-48.5509687],[-5.5286811,-48.5512503],[-5.528609,-48.5515078]],"A2":[[-5.5279256,-48.5509204],[-5.5279897,-48.5507004],[-5.5287986,-48.5509794],[-5.5287345,-48.5512127]],"A3":[[-5.5280617,-48.5506146],[-5.5281151,-48.5504242],[-5.5289534,-48.550687],[-5.5289,-48.5509311]],"A4":[[-5.528196,-48.5503497],[-5.5282627,-48.5501243],[-5.5291384,-48.5504006],[-5.5290476,-48.5506393]],"A5":[[-5.5283624,-48.5500278],[-5.5284211,-48.5498427],[-5.5292728,-48.5500949],[-5.529206,-48.5503389]],"A6":[[-5.5285663,-48.5497783],[-5.5286197,-48.5495799],[-5.5293779,-48.5498025],[-5.5293165,-48.5500171]],"A7":[[-5.5286998,-48.5494297],[-5.5287639,-48.5492392],[-5.5295061,-48.5494726],[-5.5294607,-48.5497059]],"A8":[[-5.5288573,-48.5491427],[-5.5289054,-48.5489388],[-5.5296316,-48.5491614],[-5.5295862,-48.5493841]],"A9":[[-5.5290068,-48.5488208],[-5.5290549,-48.5486304],[-5.5298051,-48.5488557],[-5.5297463,-48.5490595]],"A10":[[-5.5292071,-48.5485633],[-5.5292738,-48.5483246],[-5.53004,-48.5485499],[-5.5299679,-48.5487698]],"A11":[[-5.5293726,-48.5481985],[-5.5294393,-48.5479893],[-5.5301655,-48.5482468],[-5.5300987,-48.5484533]],"A12":[[-5.5295221,-48.5478632],[-5.5295808,-48.5476648],[-5.5303203,-48.5479115],[-5.5302616,-48.548102]],"A13":[[-5.5296897,-48.5475709],[-5.5297618,-48.5473429],[-5.5304559,-48.5475468],[-5.5304078,-48.5477855]],"A14":[[-5.5298425,-48.547241],[-5.5298959,-48.5470076],[-5.5306647,-48.547241],[-5.5306007,-48.5474797]],"A15":[[-5.5299626,-48.5469057],[-5.530016,-48.546734],[-5.5307955,-48.5469594],[-5.5307422,-48.5471444]],"A16":[[-5.5300934,-48.5466428],[-5.5301468,-48.5464578],[-5.5308863,-48.5466804],[-5.5308329,-48.5468896]],"A17":[[-5.5302616,-48.5463693],[-5.5303097,-48.5462083],[-5.5311132,-48.5462459],[-5.5309824,-48.5466455]],"A18":[[-5.530315,-48.5461064],[-5.5306434,-48.5452883],[-5.5311426,-48.5454546],[-5.530929,-48.5461359]],"A19":[[-5.5309952,-48.5461547],[-5.5311794,-48.5455324],[-5.531732,-48.5457014],[-5.5315665,-48.5462271]],"A20":[[-5.5307101,-48.5453071],[-5.5309824,-48.5445454],[-5.5312147,-48.5446071],[-5.5309344,-48.5453822]],"A21":[[-5.5310118,-48.5453768],[-5.5312627,-48.5446366],[-5.531487,-48.5446795],[-5.5312281,-48.5454439]],"A22":[[-5.5312975,-48.5454546],[-5.5315431,-48.544709],[-5.5317433,-48.5447492],[-5.531495,-48.5455217]],"A23":[[-5.5315724,-48.5455405],[-5.5318154,-48.5447868],[-5.5320236,-48.5448458],[-5.5317967,-48.5456182]],"B1":[[-5.5275821,-48.550739],[-5.5282015,-48.5494247],[-5.5284044,-48.5494837],[-5.527769,-48.550806]],"B2":[[-5.5283223,-48.5492992],[-5.5286186,-48.5484731],[-5.5288562,-48.548516],[-5.5285465,-48.5493582]],"B3":[[-5.5284104,-48.5482049],[-5.528397,-48.5479528],[-5.5290698,-48.5481512],[-5.5289924,-48.5483766]],"B4":[[-5.5282181,-48.5477382],[-5.5282315,-48.5475156],[-5.529254,-48.5478455],[-5.5291846,-48.5480842]],"B5":[[-5.5281247,-48.547309],[-5.5280953,-48.5470864],[-5.5293741,-48.5474458],[-5.5293207,-48.5477275]],"B6":[[-5.528381,-48.5470328],[-5.5284344,-48.5469845],[-5.5296198,-48.5470757],[-5.5294569,-48.5474324]],"B7":[[-5.528319,-48.5468236],[-5.5283617,-48.5461476],[-5.5290478,-48.5461959],[-5.5289998,-48.5468718]],"B8":[[-5.5291125,-48.5468692],[-5.5292353,-48.5461879],[-5.5300763,-48.5462254],[-5.5299321,-48.5469362]],"B9":[[-5.5291039,-48.5460565],[-5.52916,-48.5449407],[-5.5305269,-48.5452545],[-5.5302599,-48.5461289]],"B10":[[-5.5291819,-48.5448253],[-5.5291392,-48.5440367],[-5.5296465,-48.5441494],[-5.5294275,-48.544879]],"B11":[[-5.5294857,-48.5448977],[-5.5297126,-48.5441977],[-5.530041,-48.5442701],[-5.5297847,-48.5449863]],"B12":[[-5.5298488,-48.5450104],[-5.5300997,-48.5443103],[-5.5305509,-48.544372],[-5.5302786,-48.5451069]],"B13":[[-5.5303566,-48.5451365],[-5.5306049,-48.5444257],[-5.5308718,-48.5444793],[-5.5306102,-48.5452196]],"C1":[[-5.5250419,-48.550615],[-5.5250259,-48.5494993],[-5.5255011,-48.5494671],[-5.5256346,-48.550658]],"C2":[[-5.5250419,-48.5493705],[-5.5251434,-48.548362],[-5.5256934,-48.5482708],[-5.5254958,-48.549392]],"C3":[[-5.5250046,-48.5482225],[-5.5246575,-48.5475359],[-5.5250366,-48.5473642],[-5.5255866,-48.5480509]],"C4":[[-5.5245934,-48.547332],[-5.5241823,-48.5464201],[-5.5242784,-48.5462699],[-5.5248551,-48.547214]],"C5":[[-5.5255439,-48.5431853],[-5.5255866,-48.5430083],[-5.5289345,-48.5435984],[-5.5289451,-48.5438398]],"C6":[[-5.5256374,-48.5429237],[-5.5257228,-48.5427681],[-5.5288869,-48.5433659],[-5.5289136,-48.5436019]],"D1":[[-5.5290435,-48.5513024],[-5.5291823,-48.5509081],[-5.5293238,-48.5509376],[-5.529177,-48.5513265]],"D2":[[-5.5293078,-48.5507042],[-5.5295881,-48.5500659],[-5.5297162,-48.5501007],[-5.5294252,-48.5507471]],"D3":[[-5.5296094,-48.5498379],[-5.5300393,-48.5487087],[-5.5301407,-48.5487489],[-5.5297056,-48.5498781]],"RE1":[[-5.5270025,-48.5518152],[-5.5270986,-48.5511715],[-5.527483,-48.5511662],[-5.5275524,-48.5513485],[-5.5273709,-48.5518742]],"RE2":[[-5.5256676,-48.5507209],[-5.5257477,-48.5482533],[-5.5262122,-48.547969],[-5.526885,-48.5478027],[-5.5275631,-48.5473359],[-5.5279689,-48.5470248],[-5.5280223,-48.5483606],[-5.5277767,-48.5497714],[-5.527467,-48.5507424],[-5.5269063,-48.551032],[-5.526036,-48.5509194]],"RE3":[[-5.5256934,-48.5480133],[-5.5249725,-48.5473267],[-5.524791,-48.5465703],[-5.5248337,-48.5451219],[-5.5258429,-48.5434965],[-5.5265156,-48.5435126],[-5.5289184,-48.5438022],[-5.5290038,-48.5444192],[-5.5290519,-48.5460714],[-5.5283097,-48.5468171],[-5.5277704,-48.5471067],[-5.5268467,-48.5477236]]};
-let MAPA_COR=ls.get('gp_mapa_cor','sit');
+let MAPA_COR=ls.get('gp_mapa_cor2','sit'),MAPA_ETQ=ls.get('gp_mapa_etq','completo');
+const MAPA_CRIT=[
+ {k:'sit',t:'Situação',g:''},
+ {k:'bio',t:'Biomassa',g:'Produção',f:(l)=>+l.biomassa||0,fmt:v=>nf(v,0)+' kg'},
+ {k:'pop',t:'População',g:'Produção',f:(l)=>+l.populacao_atual||0,fmt:v=>nf(v,0)+' un'},
+ {k:'bmt',t:'Biometria',g:'Produção',f:(l)=>+l.biometria||0,fmt:v=>nf(v,2)+' g'},
+ {k:'rac',t:'Ração',g:'Produção',f:(l)=>+l.racao_fca||0,fmt:v=>nf(v,1)+' kg'},
+ {k:'fca',t:'FCA',g:'Produção',f:(l)=>ind(l).fca,fmt:v=>nf(v,2)},
+ {k:'dias',t:'Dias de cultivo',g:'Cultivo',f:(l)=>ind(l).dc,fmt:v=>nf(v,0)},
+ {k:'sbe',t:'Sobrev. estatística',g:'Cultivo',f:(l)=>l.sobrev_estat??null,fmt:v=>pc(v)},
+ {k:'sbr',t:'Sobrev. restante',g:'Cultivo',f:(l)=>l.sobrev_rest??null,fmt:v=>pc(v)},
+ {k:'den',t:'Densidade',g:'Por área',f:(l,t)=>{const a=+t['tamanho_m²']||0;return a?(+l.biomassa||0)/a:null},fmt:v=>nf(v,2)+' kg/m²'},
+ {k:'pm2',t:'População por m²',g:'Por área',f:(l,t)=>{const a=+t['tamanho_m²']||0;return a?(+l.populacao_atual||0)/a:null},fmt:v=>nf(v,1)+' un'},
+ {k:'cst',t:'Custo total',g:'Custos',f:(l)=>+l.custo_total||0,fmt:v=>rs(v)},
+ {k:'ckg',t:'Custo por kg',g:'Custos',f:(l)=>ind(l).ckg,fmt:v=>rs(v)+'/kg'}];
+const MAPA_GRAD=['#1b7fb3','#1fa7a0','#52bf7a','#b5cf3c','#f2c21b','#f08a24'];
+function mapaGrad(f){if(f==null||!isFinite(f))return '#9aa5b1';f=Math.max(0,Math.min(1,f));const n=MAPA_GRAD.length-1,i=Math.min(n-1,Math.floor(f*n)),u=f*n-i;
+ const h=s=>[1,3,5].map(k=>parseInt(s.substr(k,2),16));const a=h(MAPA_GRAD[i]),b=h(MAPA_GRAD[i+1]);return 'rgb('+a.map((x,j)=>Math.round(x+(b[j]-x)*u)).join(',')+')'}
+const MAPA_SIT={Ocupado:'#3cb878','Em preparação':'#e6a100',Livre:'#9aa5b1'};
 function mapaSatelite(box){
-  box.innerHTML='<div class="mapabar"><label>Colorir por <select id="mc"><option value="sit">Situação</option><option value="bio">Biomassa</option><option value="ckg">Custo por kg</option><option value="res">Resultado esperado</option></select></label><span id="mleg" class="leg"></span></div><div id="sat" class="sat"></div><div class="dica" id="dc">Passe o mouse ou toque num tanque para ver os dados; clique para abrir.</div>';
-  const sel=box.querySelector('#mc');sel.value=MAPA_COR;
-  const m=L.map(box.querySelector('#sat'),{zoomControl:true,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5});
-  const tam=()=>{const z=m.getZoom();const c=m.getContainer();c.classList.toggle('zlong',z<17.25);c.classList.toggle('zmed',z>=17.25&&z<18)};m.on('zoomend',tam);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagens © Esri, Maxar'}).addTo(m);
-  const T=all('viveiros');const camada=L.layerGroup().addTo(m);const dc=box.querySelector('#dc');
-  const valor=(t,l)=>!l?null:MAPA_COR==='bio'?+l.biomassa||0:MAPA_COR==='ckg'?ind(l).ckg:MAPA_COR==='res'?ind(l).res:null;
+  if(!MAPA_CRIT.some(c=>c.k===MAPA_COR))MAPA_COR='sit';
+  const grupos=[...new Set(MAPA_CRIT.map(c=>c.g))];
+  const opts=grupos.map(g=>{const o=MAPA_CRIT.filter(c=>c.g===g).map(c=>'<option value="'+c.k+'">'+c.t+'</option>').join('');return g?'<optgroup label="'+g+'">'+o+'</optgroup>':o}).join('');
+  box.innerHTML='<div class="mpw"><div id="sat" class="sat"></div>'+
+   '<div class="mp-tit"><span class="mp-ic">▦</span><div><small>MAPA DE TANQUES</small><b>'+esc(CFG.FAZENDA)+'</b></div></div>'+
+   '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
+   '<div class="mp-lat"><div class="mp-kpi" id="mk"></div><input id="mbu" placeholder="Buscar tanque ou lote"><div class="mp-lst" id="ml"></div><button class="mp-bt" id="mvi">Usar esta vista como inicial</button></div>'+
+   '<div class="mp-leg" id="mleg"></div><div class="mp-det" id="mdet" hidden></div>'+
+   '<div class="mp-bts"><button class="mp-bt" id="mfz">Ver fazenda inteira</button></div></div>';
+  const sel=box.querySelector('#mc'),sle=box.querySelector('#me');sel.value=MAPA_COR;sle.value=MAPA_ETQ;
+  const m=L.map(box.querySelector('#sat'),{zoomControl:false,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5});
+  L.control.zoom({position:'bottomright'}).addTo(m);m.on('click focus',()=>m.scrollWheelZoom.enable());m.getContainer().addEventListener('mouseleave',()=>m.scrollWheelZoom.disable());
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri, Maxar'}).addTo(m);
+  const T=all('viveiros').filter(t=>t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque));
+  const camada=L.layerGroup().addTo(m);
+  const st={sel:null,faixa:null,sitOff:new Set(),busca:''};
+  const itens=T.map(t=>{const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;const sit=l?'Ocupado':t.os_status==='Em preparação'?'Em preparação':'Livre';return {t,l,sit,g:MAPA_GEO[t.nome_tanque]}}).sort((a,b)=>String(a.t.nome_tanque).localeCompare(String(b.t.nome_tanque),'pt-BR',{numeric:true}));
+  const ocup=itens.filter(x=>x.l);
+  box.querySelector('#mk').innerHTML='<div><b>'+itens.length+'</b><small>tanques</small></div><div><b>'+ocup.length+'</b><small>ocupados</small></div><div><b>'+nf(ocup.reduce((s,x)=>s+(+x.l.biomassa||0),0)/1000,1)+' t</b><small>biomassa</small></div>';
+  const crit=()=>MAPA_CRIT.find(c=>c.k===MAPA_COR);
+  function calc(){const c=crit();itens.forEach(x=>{const v=c.f&&x.l?c.f(x.l,x.t):null;x.v=v!=null&&isFinite(v)?v:null});
+    const vs=itens.map(x=>x.v).filter(v=>v!=null);return {mn:vs.length?Math.min(...vs):null,mx:vs.length?Math.max(...vs):null}}
+  let R={};
+  const fr=v=>R.mx>R.mn?(v-R.mn)/(R.mx-R.mn):.5;
+  const visivel=x=>{if(MAPA_COR==='sit')return !st.sitOff.has(x.sit);if(!st.faixa||x.v==null)return true;const f=fr(x.v);return f>=st.faixa[0]-1e-9&&f<=st.faixa[1]+1e-9};
+  const cor=x=>MAPA_COR==='sit'?MAPA_SIT[x.sit]:(x.v==null?'#9aa5b1':mapaGrad(fr(x.v)));
+  const valTxt=x=>MAPA_COR==='sit'?x.sit:(x.l?(x.v==null?'—':crit().fmt(x.v)):x.sit);
+  function etiqueta(x){const nm='<span class="mq" style="background:'+cor(x)+'"></span>'+esc(x.t.nome_tanque);
+    if(MAPA_ETQ==='nome')return '<div class="e1">'+nm+'</div>';
+    const v='<div class="e2">💧 '+esc(valTxt(x))+'</div>';
+    return (MAPA_ETQ==='completo'&&MAPA_COR!=='sit'?'<div class="e0">'+crit().t+'</div>':'')+'<div class="e1">'+nm+'</div>'+v}
   function desenhar(){
-    camada.clearLayers();const lst=[];
-    T.forEach(t=>{const g=MAPA_GEO[t.nome_tanque];if(!g)return;const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;lst.push({t,l,g,v:valor(t,l)})});
-    const vs=lst.map(x=>x.v).filter(v=>v!=null&&isFinite(v));const mn=Math.min(...vs),mx=Math.max(...vs);
-    const grad=v=>{if(v==null||!isFinite(v))return '#8a96a3';let f=mx>mn?(v-mn)/(mx-mn):.5;if(MAPA_COR==='ckg')f=1-f;const h=Math.round(f*120);return 'hsl('+h+',75%,48%)'};
-    lst.forEach(({t,l,g,v})=>{
-      const cor=MAPA_COR==='sit'?(l?'#1f9d55':t.os_status==='Em preparação'?'#e6a100':'#8a96a3'):(MAPA_COR==='res'&&v!=null?(v<0?'#d63b3b':'#1f9d55'):grad(v));
-      const pg=L.polygon(g,{color:'#fff',weight:1.5,fillColor:cor,fillOpacity:.55}).addTo(camada);
-      pg.bindTooltip(esc(t.nome_tanque)+(l&&MAPA_COR!=='sit'&&v!=null?'<br><small>'+(MAPA_COR==='bio'?nf(v,0)+' kg':rs(v))+'</small>':''),{permanent:true,direction:'center',className:'tqlab'});
-      const txt=esc(t.nome_tanque)+' · '+nf(t['tamanho_m²'])+' m² · '+(l?esc(l.nome_lote)+' · '+nf(l.biometria,0)+' g · '+nf(l.biomassa,0)+' kg · '+nf(l.populacao_atual)+' un · '+(ind(l).dc??'—')+' dias · FCA '+nf(ind(l).fca,2)+' · custo/kg '+rs(ind(l).ckg)+' · resultado '+rs(ind(l).res):esc(t.os_status||'Livre')+(t.nome_lote_preparo?' · '+esc(t.nome_lote_preparo):''));
-      pg.on('mouseover',()=>{dc.innerHTML=txt;pg.setStyle({weight:3})});pg.on('mouseout',()=>pg.setStyle({weight:1.5}));
-      pg.on('click',e=>{dc.innerHTML=txt;if(l)fichaLote(l);else if(t.os_status==='Em preparação'){const b=document.createElement('span');b.style.cssText='position:absolute;left:'+e.originalEvent.pageX+'px;top:'+e.originalEvent.pageY+'px';document.body.appendChild(b);menuAcoesPrep(t,b);setTimeout(()=>b.remove(),50)}else editarTanque(t)});
-    });
-    box.querySelector('#mleg').innerHTML=MAPA_COR==='sit'?'<span class="lg ok"></span>Ocupado <span class="lg am"></span>Em preparação <span class="lg cz"></span>Livre':MAPA_COR==='res'?'<span class="lg" style="background:#1f9d55"></span>Positivo <span class="lg" style="background:#d63b3b"></span>Negativo':(MAPA_COR==='ckg'?'verde = menor custo/kg · vermelho = maior':'vermelho = menor biomassa · verde = maior');
-    return lst;
+    camada.clearLayers();R=calc();
+    itens.forEach(x=>{if(!x.g)return;const vis=visivel(x),s=st.sel===x;
+      x.pg=L.polygon(x.g,{color:s?'#fff':'rgba(255,255,255,.75)',weight:s?3:1.2,fillColor:cor(x),fillOpacity:vis?.62:.08,opacity:vis?1:.35}).addTo(camada);
+      x.pg.bindTooltip(etiqueta(x),{permanent:true,direction:'top',className:'mplab'+(vis?'':' off')+(s?' sel':''),interactive:true});
+      x.pg.on('click',()=>selecionar(x,false));x.pg.on('mouseover',()=>{if(st.sel!==x)x.pg.setStyle({weight:2.5})});x.pg.on('mouseout',()=>{if(st.sel!==x)x.pg.setStyle({weight:1.2})});});
+    legenda();lista();setTimeout(declutter,30);
   }
-  const lst=desenhar();
-  sel.onchange=()=>{MAPA_COR=sel.value;ls.set('gp_mapa_cor',MAPA_COR);desenhar()};
-  const b=L.latLngBounds(Object.values(MAPA_GEO).flat());m.fitBounds(b,{padding:[6,6]});tam();
-  setTimeout(()=>m.invalidateSize(),150);
-  const falta=T.filter(t=>!MAPA_GEO[t.nome_tanque]&&t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque)).map(t=>t.nome_tanque);if(falta.length)dc.innerHTML+='<br><small>Ainda sem contorno no mapa: '+esc(falta.join(', '))+'.</small>';
+  function declutter(){const ls2=itens.filter(x=>x.pg&&x.pg.getTooltip()&&x.pg.getTooltip().getElement());
+    const ord=ls2.sort((a,b)=>(b===st.sel)-(a===st.sel)||(visivel(b)-visivel(a))||(!!b.l-!!a.l)||(m.latLngToLayerPoint?area(b)-area(a):0));const usados=[];
+    ord.forEach(x=>{const el=x.pg.getTooltip().getElement();el.style.visibility='';const r=el.getBoundingClientRect();
+      const bate=usados.some(u=>!(r.right<u.left||r.left>u.right||r.bottom<u.top||r.top>u.bottom));
+      if(bate||!visivel(x)&&x!==st.sel)el.style.visibility='hidden';else usados.push(r)})}
+  const area=x=>{const b=L.latLngBounds(x.g);return (b.getNorth()-b.getSouth())*(b.getEast()-b.getWest())};
+  m.on('zoomend moveend',declutter);
+  function lista(){const q=st.busca.toLowerCase();const f=x=>!q||String(x.t.nome_tanque).toLowerCase().includes(q)||(x.l&&String(x.l.nome_lote).toLowerCase().includes(q));
+    const no=itens.filter(x=>x.g&&f(x)),sem=itens.filter(x=>!x.g&&f(x));
+    const sub=x=>MAPA_COR==='sit'?(x.l?'Ocupado, lote '+esc(x.l.nome_lote):esc(x.sit)):(x.l?crit().t+': '+esc(valTxt(x)):esc(x.sit));
+    const it=x=>'<div class="mi'+(st.sel===x?' on':'')+(visivel(x)?'':' off')+'" data-i="'+itens.indexOf(x)+'"><span class="mq" style="background:'+cor(x)+'"></span><div><b>'+esc(x.t.nome_tanque)+'</b><small>'+sub(x)+'</small></div></div>';
+    box.querySelector('#ml').innerHTML='<div class="mh">NO MAPA <span>'+no.length+'</span></div>'+no.map(it).join('')+(sem.length?'<div class="mh">SEM DESENHO <span>'+sem.length+'</span></div>'+sem.map(it).join(''):'');
+    box.querySelectorAll('#ml .mi').forEach(d=>d.onclick=()=>selecionar(itens[+d.dataset.i],true))}
+  function legenda(){const lg=box.querySelector('#mleg');
+    if(MAPA_COR==='sit'){const sits=['Ocupado','Em preparação','Livre'].filter(s=>itens.some(x=>x.sit===s));
+      lg.innerHTML='<small class="lt">SITUAÇÃO DO TANQUE</small><div class="chips">'+sits.map(s=>'<button class="chip'+(st.sitOff.has(s)?' off':'')+'" data-s="'+s+'"><span class="mq" style="background:'+MAPA_SIT[s]+'"></span>'+s+'</button>').join('')+'</div><small class="dc">Clique para filtrar</small>';
+      lg.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const s=b.dataset.s;st.sitOff.has(s)?st.sitOff.delete(s):st.sitOff.add(s);desenhar()});return}
+    const c=crit();if(R.mn==null){lg.innerHTML='<small class="lt">'+c.t.toUpperCase()+'</small><div class="dc">Sem dados.</div>';return}
+    const fx=st.faixa||[0,1];const um=R.mx<=R.mn;
+    lg.innerHTML='<small class="lt">'+c.t.toUpperCase()+'</small><div class="gbar" style="background:linear-gradient(90deg,'+MAPA_GRAD.join(',')+')"></div>'+
+     (um?'<b class="v1">'+c.fmt(R.mn)+'</b>':'<div class="rng"><input type="range" id="r0" min="0" max="1000" value="'+Math.round(fx[0]*1000)+'"><input type="range" id="r1" min="0" max="1000" value="'+Math.round(fx[1]*1000)+'"></div><div class="mm"><b id="v0"></b><b id="v1"></b></div>')+
+     '<small class="dc">Arraste as setas para filtrar</small><div class="sd"><span class="mq" style="background:#9aa5b1"></span>sem dado</div>';
+    if(um)return;const r0=lg.querySelector('#r0'),r1=lg.querySelector('#r1');
+    const rot=()=>{const a=+r0.value/1000,b=+r1.value/1000;lg.querySelector('#v0').textContent=c.fmt(R.mn+(R.mx-R.mn)*a);lg.querySelector('#v1').textContent=c.fmt(R.mn+(R.mx-R.mn)*b)};rot();
+    const ap=()=>{let a=+r0.value,b=+r1.value;if(a>b){[a,b]=[b,a]}st.faixa=(a===0&&b===1000)?null:[a/1000,b/1000];
+      itens.forEach(x=>{if(!x.pg)return;const v=visivel(x);x.pg.setStyle({fillOpacity:v?.62:.08,opacity:v?1:.35});const e=x.pg.getTooltip().getElement();if(e)e.classList.toggle('off',!v)});declutter();lista()};
+    [r0,r1].forEach(r=>{r.oninput=()=>{rot();ap()}})}
+  function detalhe(x){const d=box.querySelector('#mdet');if(!x){d.hidden=true;return}const l=x.l,t=x.t,a=+t['tamanho_m²']||0;
+    const cel=(k)=>{const c=MAPA_CRIT.find(z=>z.k===k);const v=l?c.f(l,t):null;return '<div><small>'+c.t.toUpperCase()+'</small><b>'+(v==null||!isFinite(v)?'—':c.fmt(v))+'</b></div>'};
+    d.innerHTML='<button class="x" id="mdx">✕</button>'+(l?'<small class="ln">'+esc(String(l.nome_lote).toUpperCase())+'</small>':'')+'<h3>'+esc(t.nome_tanque)+'</h3>'+
+     '<div class="chips"><span class="chip"><span class="mq" style="background:'+MAPA_SIT[x.sit]+'"></span>'+x.sit+'</span>'+(a?'<span class="chip">'+nf(a,0)+' m²</span>':'')+'</div>'+
+     (l?'<div class="grd">'+['pop','bio','bmt','rac','fca','dias','cst','ckg','sbe','sbr','den','pm2'].map(cel).join('')+'</div>'+
+      '<small class="dc">Povoado em '+df(d10(l.data_povoamento_tanque||l.data_recebimento))+'</small>':(x.sit==='Em preparação'&&t.nome_lote_preparo?'<small class="dc">Lote em preparação: '+esc(t.nome_lote_preparo)+'</small>':''))+
+     '<div class="acs">'+(l?'<button class="mp-bt pri" id="mab">Abrir ficha do lote</button>':'<button class="mp-bt" id="mab">Abrir tanque</button>')+'</div>';
+    d.hidden=false;d.querySelector('#mdx').onclick=()=>selecionar(null);
+    d.querySelector('#mab').onclick=e=>{if(l)fichaLote(l);else if(x.sit==='Em preparação')menuAcoesPrep(t,e.currentTarget);else editarTanque(t)}}
+  function selecionar(x,voar){st.sel=x;desenhar();detalhe(x);if(x&&x.g&&voar!==false)m.flyToBounds(L.latLngBounds(x.g),{padding:[90,90],maxZoom:19.5,duration:.8});
+    if(x){const e=box.querySelector('#ml .mi.on');if(e)e.scrollIntoView({block:'nearest'})}}
+  sel.onchange=()=>{MAPA_COR=sel.value;ls.set('gp_mapa_cor2',MAPA_COR);st.faixa=null;desenhar();if(st.sel)detalhe(st.sel)};
+  sle.onchange=()=>{MAPA_ETQ=sle.value;ls.set('gp_mapa_etq',MAPA_ETQ);desenhar()};
+  box.querySelector('#mbu').oninput=e=>{st.busca=e.target.value.trim();lista()};
+  const todo=L.latLngBounds(Object.values(MAPA_GEO).flat());
+  const fazenda=()=>m.fitBounds(todo,{padding:[20,20]});
+  box.querySelector('#mfz').onclick=()=>{selecionar(null);fazenda()};
+  box.querySelector('#mvi').onclick=()=>{const c=m.getCenter();ls.set('gp_mapa_vista',{lat:c.lat,lng:c.lng,z:m.getZoom()});aviso('Vista atual salva como inicial neste aparelho.')};
+  const vi=ls.get('gp_mapa_vista',null);if(vi&&vi.lat)m.setView([vi.lat,vi.lng],vi.z);else fazenda();
+  desenhar();setTimeout(()=>{m.invalidateSize();declutter()},200);
 }
 function mapaAereo(box){
   const T=all('viveiros');
