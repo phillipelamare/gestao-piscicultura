@@ -277,6 +277,7 @@ label.chk{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--i
 .stq-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:5px;max-height:210px;overflow:auto;padding:2px}.stq-g button,.stq-l button{border:1px solid #cfd8e0;background:#f4f7fa;border-radius:7px;padding:7px 4px;font-weight:700;color:#0b4f6c;cursor:pointer}
 .stq-g button.on{background:#0b4f6c;color:#fff;border-color:#0b4f6c}.stq-l{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.stq-l button{padding:5px 10px}
 .ifh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ifb{background:#f3f6f8;border-radius:8px;padding:8px 10px;margin-top:4px}.ifx{padding:3px 0;font-size:13.5px}.ifx span{color:#5d6b78}.ifx b{color:#d06a12;font-weight:600}
+.t.rel td,.t.rel th{white-space:nowrap;font-size:12.5px}.t.rel tr.sub td{font-weight:700;background:#f3f7fb}.t.rel tr.tot td{font-weight:800;background:#e8f1f8}.t.rel tr.cab td{font-weight:700;color:#5d6b78;background:#fafbfc}.t.rel tr.inv td{color:#6b4fa0}.t.rel td.neg{color:#b3262d}.selr{border:1px solid #cfd8e0;border-radius:7px;padding:6px 8px}
 </style>
 </head>
 <body>
@@ -476,6 +477,41 @@ const NAV={pilha:[],ir(t,fn,e){this.pilha.push({t,fn,e});this.re();scrollTo(0,0)
   const tl=$('#tela');tl.innerHTML='';cur.fn(tl);try{marcarRail()}catch(e){}}};
 $('#barra').onclick=()=>NAV.voltar();$('#volta').onclick=()=>NAV.voltar();$('#atu').onclick=()=>location.reload();
 
+
+/* =================== Relatórios (DRE, custos de produção e custos por lote) =================== */
+const MESES_C=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+function seletorAno(el,cb){const anos=[...new Set(all('fluxocaixa').map(f=>d10(f.data_cobranca||f.data_entrada).slice(0,4)).filter(Boolean))].sort().reverse();const a0=String(new Date().getFullYear());if(!anos.includes(a0))anos.unshift(a0);
+  el.innerHTML='<div class="acoes"><label style="display:flex;gap:6px;align-items:center">Ano <select id="ano" class="selr">'+anos.map(a=>'<option>'+a+'</option>').join('')+'</select></label><label style="display:flex;gap:6px;align-items:center">Regime <select id="reg" class="selr"><option value="comp">Competência (data de cobrança)</option><option value="caixa">Caixa (data do pagamento)</option></select></label></div><div id="rr"></div>';
+  const go=()=>cb(el.querySelector('#ano').value,el.querySelector('#reg').value,el.querySelector('#rr'));el.querySelector('#ano').onchange=go;el.querySelector('#reg').onchange=go;go()}
+const dataReg=(f,reg)=>reg==='caixa'?(['Pago','Recebido'].includes(f.os_status)?d10(f.data_pagamento):''):d10(f.data_cobranca||f.data_entrada);
+function tabMeses(rr,titulo,linhas){/* linhas: [{t, v:[12], cls}] */
+  rr.innerHTML='<div class="tw"><table class="t rel"><thead><tr><th>'+esc(titulo)+'</th>'+MESES_C.map(m=>'<th class="n">'+m+'</th>').join('')+'<th class="n">Total</th></tr></thead><tbody>'+
+   linhas.map(l=>l.cls==='cab'?'<tr class="cab"><td colspan="14">'+esc(l.t)+'</td></tr>':'<tr class="'+(l.cls||'')+'"><td>'+esc(l.t)+'</td>'+l.v.map(v=>'<td class="n'+(v<0?' neg':'')+'">'+(v?(l.kg?nf(v,0):rs(v)):'–')+'</td>').join('')+'<td class="n'+(l.v.reduce((a,b)=>a+b,0)<0?' neg':'')+'"><b>'+(l.kg?nf(l.v.reduce((a,b)=>a+b,0),0):rs(l.v.reduce((a,b)=>a+b,0)))+'</b></td></tr>').join('')+'</tbody></table></div>'}
+function telaDRE(el){seletorAno(el,(ano,reg,rr)=>{
+  const F=all('fluxocaixa').filter(f=>dataReg(f,reg).slice(0,4)===ano);
+  const soma=cats=>{const v=Array(12).fill(0);F.filter(f=>cats.includes(f.os_categoria)).forEach(f=>{v[+dataReg(f,reg).slice(5,7)-1]+=(f.os_tipo_fluxo==='Entrada'?1:-1)*(+f.valor||0)});return v};
+  const add=(...xs)=>Array(12).fill(0).map((_,i)=>xs.reduce((a,x)=>a+x[i],0));
+  const rec=soma(['Receitas operacionais']),dvd=soma(['Despesas variáveis diretas']),mc=add(rec,dvd),vi=soma(['Variáveis indiretas']),df_=soma(['Despesas fixas']),ro=add(mc,vi,df_),fin=soma(['Despesas financeiras']),imp=soma(['Impostos']),nop=soma(['Entradas não operacionais','Saídas não operacionais']),rl=add(ro,fin,imp,nop),inv=soma(['Investimentos']);
+  tabMeses(rr,'DRE '+ano,[{t:'(+) Receitas operacionais',v:rec},{t:'(−) Despesas variáveis diretas',v:dvd},{t:'= Margem de contribuição',v:mc,cls:'sub'},{t:'(−) Variáveis indiretas',v:vi},{t:'(−) Despesas fixas',v:df_},{t:'= Resultado operacional',v:ro,cls:'sub'},{t:'(−) Despesas financeiras',v:fin},{t:'(−) Impostos',v:imp},{t:'(±) Não operacionais',v:nop},{t:'= Resultado líquido',v:rl,cls:'tot'},{t:'Investimentos (fora do resultado)',v:inv,cls:'inv'},{t:'= Resultado após investimentos',v:add(rl,inv),cls:'tot'}]);
+  rr.insertAdjacentHTML('beforeend','<div class="dica">'+(reg==='caixa'?'Regime de caixa: só lançamentos pagos/recebidos, pela data do pagamento.':'Regime de competência: todos os lançamentos, pela data de cobrança.')+' Despesas e investimentos aparecem negativos.</div>')})}
+function telaCustosProd(el){seletorAno(el,(ano,reg,rr)=>{
+  const F=all('fluxocaixa').filter(f=>f.os_tipo_fluxo==='Saída'&&dataReg(f,reg).slice(0,4)===ano);
+  const cats=[...new Set(F.map(f=>subcatDe(f)||f.os_categoria||'Sem categoria'))].sort((a,b)=>a.localeCompare(b,'pt'));
+  const lin=cats.map(c=>{const v=Array(12).fill(0);F.filter(f=>(subcatDe(f)||f.os_categoria||'Sem categoria')===c).forEach(f=>v[+dataReg(f,reg).slice(5,7)-1]+=+f.valor||0);return {t:c,v}});
+  const tot=Array(12).fill(0).map((_,i)=>lin.reduce((a,l)=>a+l.v[i],0));
+  const rat=Array(12).fill(0);F.filter(f=>lotesDoFluxo(f).length).forEach(f=>rat[+dataReg(f,reg).slice(5,7)-1]+=+f.valor||0);
+  const CE=all('controleestoque').filter(c=>d10(c.data).slice(0,4)===ano);const kgR=Array(12).fill(0),rsR=Array(12).fill(0),rsC=Array(12).fill(0);
+  CE.forEach(c=>{const m=+d10(c.data).slice(5,7)-1;if(c.os_tipo_controle==='Nutrição'){kgR[m]+=+c.quantidade_utilizada||0;rsR[m]+=+c.valor_total||0}else if(c.os_tipo_controle==='Calagem'){rsC[m]+=+c.valor_total||0}});
+  tabMeses(rr,'Custos '+ano,[{t:'Ração consumida (kg)',v:kgR,kg:1},{t:'Ração consumida (R$)',v:rsR},{t:'Fertilização e calagem (R$)',v:rsC},{t:'Despesas rateadas aos lotes (R$)',v:rat,cls:'sub'}].concat([{t:'Despesas pagas/lançadas por categoria',v:Array(12).fill(0),cls:'cab'}],lin,[{t:'Total de despesas',v:tot,cls:'tot'}]));
+  rr.insertAdjacentHTML('beforeend','<div class="dica">Ração e calagem vêm das baixas de estoque (consumo). As despesas vêm do fluxo de caixa; "rateadas aos lotes" são as lançadas como Despesa lote.</div>')})}
+function telaCustosLote(el){
+  const rat={};all('fluxocaixa').forEach(f=>(f.rateio||[]).forEach(x=>{rat[x.l]=(rat[x.l]||0)+(+x.v||0)}));
+  const nd={};all('fluxocaixa').forEach(f=>lotesDoFluxo(f).forEach(id=>{nd[id]=(nd[id]||0)+1}));
+  tabela(el,{titulo:'Custos por lote',linhas:()=>povoados(),filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'li',t:'Linha',f:l=>{const t=get('viveiros',l.fk_tanque);return t?(get('linha1',t.fk_linha)||{}).nome_linha:null}}],
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(1),tot:1},{t:'Ração (kg)',f:l=>+l.racao_fca||0,...fN(1),tot:1},{t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1},{t:'Custo/kg',f:l=>ind(l).ckg,...fR},
+     {t:'Despesas rateadas (lançadas aqui)',f:l=>rat[l._id]||0,...fR,tot:1},{t:'Nº de despesas rateadas',f:l=>nd[l._id]||0,...fN(),tot:1},{t:'% do custo total',f:l=>{const t=povoados().reduce((a,x)=>a+(+x.custo_total||0),0);return t?(+l.custo_total||0)/t:null},fmt:v=>pc(v),n:1}],ord:0,dir:1,onLinha:l=>fichaLote(l)});
+}
+function telaRelatorios(el){menu(el,[{t:'DRE',s:'FINANCEIRO',e:'🏛️',c:'c1',fn:telaDRE},{t:'Custos de produção',s:'MENSAL',e:'📊',c:'c4',fn:telaCustosProd},{t:'Custos por lote',s:'RATEIO',e:'🐟',c:'c2',fn:telaCustosLote}])}
 /* =================== menu lateral retrátil (abre ao passar o mouse) =================== */
 const MENU_LAT=[
  {t:'Painel inicial',e:'📊',fn:null},
@@ -484,6 +520,7 @@ const MENU_LAT=[
  {t:'Lotes',e:'🐟',fn:()=>telaLotesMenu,sub:[['Lotes por tanque','🐟',()=>telaLotes],['Lote completo','📈',()=>telaLoteCompleto],['Novo lote','➕',null]]},
  {t:'Tanques',e:'🌊',fn:()=>telaTanques},
  {t:'Comercial',e:'💰',fn:()=>telaComercial,sub:[['Lotes vendidos','🧾',()=>telaVendidos],['Fluxo de caixa','💵',()=>telaFluxo],['Contas bancárias','🏦',()=>telaContas],['Recibos','📄',()=>telaRecibos]]},
+ {t:'Relatórios',e:'📈',fn:()=>telaRelatorios,sub:[['DRE','🏛️',()=>telaDRE],['Custos de produção','📊',()=>telaCustosProd],['Custos por lote','🐟',()=>telaCustosLote]]},
  {t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
  {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1,sub:[['Parceiros','🤝',()=>telaParceiros],['Colaboradores','👥',()=>telaColab],['Tanques e linhas','🌊',()=>telaTanques],['Produtos do estoque','📦',()=>telaEstoque],['Parâmetros da água','💧',()=>telaParametros],['Configurações','⚙️',()=>telaConfig]]}];
 function irMenu(g,s){
@@ -686,7 +723,7 @@ const tg=(v,m)=>'<span class="tag '+(m[v]||'t-cz')+'">'+esc(v??'—')+'</span>';
 /* =================== TELAS =================== */
 const MODULOS=[
    {t:'Manejos',e:'📋',fn:()=>telaManejos},{t:'Lotes',e:'🐟',fn:()=>telaLotesMenu},{t:'Tanques',e:'🌊',fn:()=>telaTanques},
-   {t:'Estoque',e:'📦',fn:()=>telaEstoque},{t:'Comercial',e:'💰',fn:()=>telaComercial},{t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
+   {t:'Estoque',e:'📦',fn:()=>telaEstoque},{t:'Comercial',e:'💰',fn:()=>telaComercial},{t:'Relatórios',e:'📈',fn:()=>telaRelatorios},{t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
    {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
 const PAINEL=Object.assign({vis:'lista',modo:'pov'},ls.get('gp_painel',{}));
 function telaInicio(el){
