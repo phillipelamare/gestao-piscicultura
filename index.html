@@ -1547,18 +1547,35 @@ function verRecibo(r){const vs=(r.fk_lotesvendidos||[]).map(i=>get('lotevendidos
 const SUBCAT=[['Administrativo','Despesas variáveis diretas'],['Alevino','Despesas variáveis diretas'],['Arrendamento','Investimentos'],['Calagem','Despesas variáveis diretas'],['Coleta','Despesas variáveis diretas'],['Combustíveis e lubrificantes','Despesas variáveis diretas'],['Comissão','Despesas variáveis diretas'],['CSLL','Impostos'],['Despesas diretas com pessoal','Despesas fixas'],['Diversos','Despesas variáveis diretas'],['Energia elétrica','Despesas fixas'],['Estoque','Despesas variáveis diretas'],['Financeiro','Receitas operacionais'],['Frete','Despesas variáveis diretas'],['Gelo','Despesas variáveis diretas'],['Impostos e taxas','Impostos'],['Infraestrutura','Investimentos'],['Insumos','Despesas variáveis diretas'],['Internet','Despesas variáveis diretas'],['IRPJ','Impostos'],['Larva','Despesas variáveis diretas'],['Manutenção','Variáveis indiretas'],['Máquinas e veículos','Investimentos'],['Matriz','Despesas variáveis diretas'],['Mortalidade','Despesas variáveis diretas'],['Móveis e utensílios','Investimentos'],['Multas e encargos','Despesas financeiras'],['Nutrição','Despesas variáveis diretas'],['Patrimônio','Investimentos'],['Pedido','Receitas operacionais'],['Prestação de serviços','Despesas variáveis diretas'],['Recirculação','Despesas variáveis diretas'],['Reversão','Despesas variáveis diretas'],['Salários e ordenados','Despesas fixas'],['Transferência de tanque','Despesas variáveis diretas'],['Vacinação','Despesas variáveis diretas']];
 /* subcategorias dos lançamentos importados do Meu Pescado (identificadas pelo conteúdo dos lançamentos) */
 const SUBCAT_ID={'1756759986547x385515422116892800':'Financeiro','1756760105422x940860819852023400':'Manutenção','1756759944091x634224332265604100':'Diversos','1756760216726x631141437095266400':'Salários e ordenados','1756759929567x438105804851410600':'Despesas diretas com pessoal','1756759974207x602194680588313200':'Estoque','1756760170979x919232731523726300':'Máquinas e veículos','1756759794236x640382483709367400':'Administrativo','1756759890039x447512384476597400':'Combustíveis e lubrificantes','1756759958177x986736562296160400':'Energia elétrica','1756760042883x818600432214982000':'Gelo','1756759914406x441211562648779600':'Comissão','1756759810444x613192439044125000':'Alevino','1756760064188x425554552617645200':'Infraestrutura','1756760182159x921770496061171700':'Prestação de serviços','1756760142917x306513270635376600':'Móveis e utensílios','1756759997265x108418643529351040':'Frete','1756760075209x706015698263148700':'Insumos','1756760052908x951226995148239100':'Impostos e taxas','1756760114719x102273166186230380':'Patrimônio','1756759874013x245343788605029820':'Calagem'};
-const DIVISOES=['Biomassa (kg)','População (un) x dias','Igualmente entre os tanques'];
+const DIVISOES=['População (un)','Biomassa (kg)','População (un) x dias','Área do tanque (m²)','Igualmente entre os tanques'];
+const DIV_PADRAO='População (un)';
+/* subcategorias que NÃO são rateadas: compra para o estoque (o custo entra no lote pelo consumo) */
+const SEM_RATEIO=['Estoque'];
+const rateavel=f=>f&&f.os_tipo_fluxo!=='Entrada'&&!SEM_RATEIO.includes(subcatDe(f))&&!f['Created By'];
 const subcatDe=f=>f.subcategoria||SUBCAT_ID[f.fk_fluxo_caixa_subcategoria]||'';
 const principalDe=sc=>(SUBCAT.find(x=>x[0]===sc)||[])[1];
 const stxF=f=>{if((f.os_status==='A pagar'||f.os_status==='A receber')&&d10(f.data_cobranca)<hoje())return 'Atrasado';return f.os_status};
 const lotesDoFluxo=f=>Array.isArray(f.rateio)&&f.rateio.length?f.rateio.map(r=>r.l):(Array.isArray(f.fk_lote)?f.fk_lote:(f.fk_lote?[f.fk_lote]:[]));
-function pesoRateio(l,modo){if(modo==='Igualmente entre os tanques')return 1;if(modo==='População (un) x dias')return (+l.populacao_atual||0)*Math.max(1,ind(l).dc||0);return +l.biomassa||0}
+function pesoRateio(l,modo){if(modo==='Igualmente entre os tanques')return 1;if(modo==='População (un)')return +l.populacao_atual||0;if(modo==='População (un) x dias')return (+l.populacao_atual||0)*Math.max(1,ind(l).dc||0);if(modo==='Área do tanque (m²)')return +(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0;return +l.biomassa||0}
 function calcRateio(ids,valor,modo){
   const L=ids.map(id=>get('lote',id)).filter(Boolean);if(!L.length||!(valor>0))return [];
   let w=L.map(l=>pesoRateio(l,modo));let sw=w.reduce((a,b)=>a+b,0);if(!(sw>0)){w=L.map(()=>1);sw=L.length}
   const r=L.map((l,i)=>({l:l._id,t:l.fk_tanque,v:Math.round(valor*w[i]/sw*100)/100}));
   const dif=Math.round((valor-r.reduce((a,x)=>a+x.v,0))*100)/100;if(dif&&r.length){const k=w.indexOf(Math.max(...w));r[k].v=Math.round((r[k].v+dif)*100)/100}
   return r}
+/* Nenhum custo fica sem rateio: lançamentos futuros (recorrentes) são rateados quando vencem; lançamentos sem rateio (ex.: NF-e) entram em todos os lotes povoados pela divisão padrão */
+async function ratearPendentes(){
+  if(SIM)return 0;let n=0;
+  for(const f of all('fluxocaixa')){
+    if(f.excluido||!rateavel(f)||(Array.isArray(f.rateio)&&f.rateio.length)||lotesDoFluxo(f).length)continue;
+    if(f.fk_fluxo_principal&&f.parcela)continue;
+    const dc=d10(f.data_cobranca||f.data_entrada);if(!dc||dc>hoje())continue;
+    const p=f.rateio_pendente||{dv:DIV_PADRAO,todos:true,ids:[]};
+    const ids=p.todos?povoados().map(l=>l._id):(p.ids||[]).filter(id=>get('lote',id));if(!ids.length)continue;
+    const tot=+f.valor_rateado||+f.valor||0;const rat=calcRateio(ids,tot,p.dv||DIV_PADRAO);if(!rat.length)continue;
+    f.rateio=rat;f.fk_lote=rat.map(x=>x.l);f.os_tipoDivisao=p.dv||DIV_PADRAO;f.valor_rateado=tot;delete f.rateio_pendente;
+    await salvar('fluxocaixa',f);await aplicarRateio(rat,1);n++}
+  if(n)aviso(n+' despesa(s) rateada(s) automaticamente entre os lotes povoados.');return n}
 async function aplicarRateio(rat,sinal){for(const x of rat||[]){const l=get('lote',x.l);if(!l)continue;l.custo_total=Math.round(((+l.custo_total||0)+sinal*(+x.v||0))*100)/100;await salvar('lote',l)}}
 const tanquesTxt=f=>{const ids=lotesDoFluxo(f);if(!ids.length)return '';const ns=ids.map(id=>{const l=get('lote',id);return l?nomeT(l.fk_tanque):null}).filter(Boolean);if(!ns.length)return ids.length+' lote(s)';return ns[0]+(ns.length>1?' +'+(ns.length-1):'')};
 /* seletor de tanques igual ao do Meu Pescado: busca, por linha, todos e contador */
@@ -1616,7 +1633,7 @@ function editarFluxo(fc,modo){
   const subs=SUBCAT.filter(x=>ent?['Receitas operacionais','Entradas não operacionais'].includes(x[1]):modo==='invest'?x[1]==='Investimentos':!['Receitas operacionais','Entradas não operacionais'].includes(x[1])).map(x=>({v:x[0],t:x[0]+' · '+x[1]}));
   const scAtual=subcatDe(fc)||U.sc||(ent?'Financeiro':modo==='invest'?'Máquinas e veículos':modo==='lote'?'Manutenção':'Diversos');
   const bts=[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>gravar(f)}];
-  const j=janela((novo?'Cadastrar ':'Editar ')+tit.toLowerCase(),'<div id="fm"></div>'+(modo==='lote'?'<div class="caixa" style="margin-top:10px"><h3>Tanques do rateio</h3><div id="stq"></div><div class="form" style="margin-top:8px"><div class="f s6" id="dvb"></div></div><div id="prev"></div></div>':''),{botoes:bts});
+  const j=janela((novo?'Cadastrar ':'Editar ')+tit.toLowerCase(),'<div id="fm"></div>'+(!ent?'<div class="caixa" style="margin-top:10px"><h3>Tanques do rateio</h3><div class="msg" id="nrt" style="display:none">Compra para o estoque não é rateada: o custo entra nos lotes pelo consumo (arraçoamento/calagem).</div><div id="stq"></div><div class="form" style="margin-top:8px"><div class="f s6" id="dvb"></div></div><div id="prev"></div></div>':''),{botoes:bts});
   const campos=[{k:'valor',r:'Valor total (R$)',t:'num',v:fc.valor,s:'s4'},{k:'dent',r:'Data de entrada',t:'dt',v:d10(fc.data_entrada)||hoje(),s:'s4'},{k:'venc',r:'Data de cobrança',t:'dt',v:d10(fc.data_cobranca)||hoje(),s:'s4'},
     {k:'sc',r:'Categoria',t:'sel',o:subs,v:scAtual,s:'s6'},{k:'conta',r:'Conta bancária',t:'sel',o:all('conta_bancaria').map(c=>({v:c._id,t:c.nome_conta})),v:fc.fk_conta_bancaria||contaPadrao(),s:'s6'},
     {k:'parc',r:ent?'Cliente / parceiro':'Fornecedor',t:'sel',o:opParc(),v:fc.fk_parceiro??U.parc,s:'s6'},{k:'forma',r:'Forma de pagamento',t:'sel',o:opT(OP.formaPag),v:fc.os_forma_pagamento||U.forma||'Pix',s:'s6'},
@@ -1625,32 +1642,35 @@ function editarFluxo(fc,modo){
   if(novo&&modo!=='recorrente')campos.push({k:'nparc',r:'Lançamento parcelado (nº de parcelas)',t:'int',v:1,s:'s4'});
   if(novo&&modo==='recorrente')campos.push({k:'nrec',r:'Repetir por quantos meses',t:'int',v:12,s:'s4'});
   const F=formulario(j.el.querySelector('#fm'),campos);
-  let S=null,dv=fc.os_tipoDivisao||U.dv||'Biomassa (kg)';
-  if(modo==='lote'){
+  let S=null,dv=fc.os_tipoDivisao||(fc.rateio_pendente||{}).dv||U.dv||DIV_PADRAO;if(!DIVISOES.includes(dv))dv=DIV_PADRAO;
+  if(!ent){
     const pr=j.el.querySelector('#prev');
     const prev=()=>{if(importado){pr.innerHTML='<div class="msg">Rateio feito no Meu Pescado; os tanques e valores originais ficam como estão. Para outro rateio, exclua e lance de novo.</div>';return}
-      const r=calcRateio(S.get(),F.get('valor')||0,dv);pr.innerHTML=r.length?'<div class="tw" style="max-height:200px;overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th class="n">Base</th><th class="n">Valor</th></tr></thead><tbody>'+r.map(x=>{const l=get('lote',x.l);return '<tr><td>'+esc(nomeT(x.t))+'</td><td>'+esc(l.nome_lote)+'</td><td class="n">'+(dv==='Biomassa (kg)'?nf(l.biomassa,0)+' kg':dv==='População (un) x dias'?nf(l.populacao_atual)+' un × '+nf(ind(l).dc)+' d':'—')+'</td><td class="n">'+rs(x.v)+'</td></tr>'}).join('')+'</tbody></table></div>':'<small>Escolha os tanques para ver o rateio.</small>'};
-    S=seletorTanques(j.el.querySelector('#stq'),{sel:temRat?fc.rateio.map(x=>x.l):lotesDoFluxo(fc),desab:importado,aoMudar:prev});
+      const r=calcRateio(S.get(),F.get('valor')||0,dv);pr.innerHTML=r.length?'<div class="tw" style="max-height:200px;overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th class="n">Base</th><th class="n">Valor</th></tr></thead><tbody>'+r.map(x=>{const l=get('lote',x.l);return '<tr><td>'+esc(nomeT(x.t))+'</td><td>'+esc(l.nome_lote)+'</td><td class="n">'+(dv==='Biomassa (kg)'?nf(l.biomassa,0)+' kg':dv==='População (un)'?nf(l.populacao_atual)+' un':dv==='População (un) x dias'?nf(l.populacao_atual)+' un × '+nf(ind(l).dc)+' d':dv==='Área do tanque (m²)'?nf(+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0)+' m²':'—')+'</td><td class="n">'+rs(x.v)+'</td></tr>'}).join('')+'</tbody></table></div>':'<small>Escolha os tanques para ver o rateio.</small>'};
+    const selIni=temRat?fc.rateio.map(x=>x.l):lotesDoFluxo(fc).length?lotesDoFluxo(fc):(fc.rateio_pendente&&!fc.rateio_pendente.todos?fc.rateio_pendente.ids:povoados().map(l=>l._id));
+    S=seletorTanques(j.el.querySelector('#stq'),{sel:selIni,desab:importado,aoMudar:prev});
+    const semR=()=>{const e=SEM_RATEIO.includes(F.get('sc'));j.el.querySelector('#nrt').style.display=e?'':'none';j.el.querySelector('#stq').style.display=e?'none':'';j.el.querySelector('#dvb').style.display=e?'none':'';pr.style.display=e?'none':''};F.on('sc','change',semR);semR();
     const dvb=j.el.querySelector('#dvb');dvb.innerHTML='<label>Divisão do custo entre os lotes</label><div class="seg2">'+DIVISOES.map(x=>'<button type="button" data-d="'+x+'" class="'+(x===dv?'on':'')+'">'+x+'</button>').join('')+'</div>';
     dvb.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(importado)return;dv=b.dataset.d;dvb.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));prev()});
     j.el.querySelector('#fm').addEventListener('input',prev);prev()}
   async function gravar(fechar){
     const d=F.dados();if(!(d.valor>0)||!d.venc||!d.sc)return aviso('Informe valor, data de cobrança e categoria.',true);
-    const ids=S&&!importado?S.get():[];if(modo==='lote'&&!importado&&!ids.length)return aviso('Escolha ao menos um tanque para o rateio.',true);
+    const rateia=!ent&&!importado&&!SEM_RATEIO.includes(d.sc);const ids=S&&rateia?S.get():[];if(rateia&&!ids.length)return aviso('Todo custo precisa ser rateado: escolha ao menos um tanque.',true);
+    const todos=rateia&&ids.length===povoados().length;const pend=v=>rateia&&d10(v)>hoje()?{rateio_pendente:{dv,todos,ids:todos?[]:ids}}:{};
     const quit=['Pago','Recebido'].includes(d.st);const princ=principalDe(d.sc)||(ent?'Receitas operacionais':'Despesas variáveis diretas');
     const base={os_tipo_fluxo:fc.os_tipo_fluxo,os_categoria:princ,subcategoria:d.sc,fk_parceiro:d.parc,data_entrada:d.dent,os_forma_pagamento:d.forma,fk_conta_bancaria:d.conta,numero_nota_fiscal:d.nf,descricao:d.desc};
     if(novo){
-      const rat=modo==='lote'?calcRateio(ids,d.valor,dv):[];
-      if(modo==='recorrente'){const n=Math.max(1,d.nrec||1);let pai=null;for(let i=0;i<n;i++){const o=await salvar('fluxocaixa',Object.assign({},base,{valor:d.valor,data_cobranca:addMes(d.venc,i),recorrente:true,fk_fluxo_principal:pai,os_status:i===0?d.st:'A pagar',data_pagamento:quit&&i===0?d.dpag:null}));if(i===0){pai=o._id;if(quit)await moverConta(o,-1)}}}
+      const rat=rateia&&!(modo==='recorrente'&&d.venc>hoje())?calcRateio(ids,d.valor,dv):[];
+      if(modo==='recorrente'){const n=Math.max(1,d.nrec||1);let pai=null;for(let i=0;i<n;i++){const dc=addMes(d.venc,i);const o=await salvar('fluxocaixa',Object.assign({},base,{valor:d.valor,data_cobranca:dc,recorrente:true,fk_fluxo_principal:pai,os_status:i===0?d.st:'A pagar',data_pagamento:quit&&i===0?d.dpag:null},i===0&&rat.length?{rateio:rat,fk_lote:rat.map(x=>x.l),os_tipoDivisao:dv,valor_rateado:d.valor}:pend(dc)));if(i===0){pai=o._id;if(quit)await moverConta(o,-1)}}if(rat.length)await aplicarRateio(rat,1)}
       else{const n=Math.max(1,d.nparc||1);let pai=null;for(let i=0;i<n;i++){const o=await salvar('fluxocaixa',Object.assign({},base,{valor:Math.round(d.valor/n*100)/100,data_cobranca:addMes(d.venc,i),parcela:n>1?i+1:null,fk_fluxo_principal:pai,os_status:i===0||!quit?d.st:(ent?'A receber':'A pagar'),data_pagamento:quit&&i===0?d.dpag:null},
           i===0&&rat.length?{rateio:rat,fk_lote:rat.map(x=>x.l),os_tipoDivisao:dv,valor_rateado:d.valor}:{}));if(i===0)pai=o._id;if(quit&&i===0)await moverConta(o,ent?1:-1)}
         if(rat.length)await aplicarRateio(rat,1)}}
     else{
       const eraQ=pago;const old=fc.rateio;
       Object.assign(fc,base,{valor:d.valor,data_cobranca:d.venc,os_status:d.st,data_pagamento:quit?d.dpag:null});
-      if(modo==='lote'&&!importado){await aplicarRateio(old,-1);const tot=fc.valor_rateado&&fc.parcela?fc.valor_rateado:d.valor;const rat=calcRateio(ids,tot,dv);fc.rateio=rat;fc.fk_lote=rat.map(x=>x.l);fc.os_tipoDivisao=dv;fc.valor_rateado=tot;await aplicarRateio(rat,1)}
+      if(!importado){await aplicarRateio(old,-1);delete fc.rateio_pendente;if(!rateia){fc.rateio=[];fc.fk_lote=[];fc.valor_rateado=0}else if(d10(d.venc)>hoje()&&fc.recorrente){fc.rateio=[];fc.fk_lote=[];Object.assign(fc,pend(d.venc))}else{const tot=fc.valor_rateado&&fc.parcela?fc.valor_rateado:d.valor;const rat=calcRateio(ids,tot,dv);fc.rateio=rat;fc.fk_lote=rat.map(x=>x.l);fc.os_tipoDivisao=dv;fc.valor_rateado=tot;await aplicarRateio(rat,1)}}
       await salvar('fluxocaixa',fc);if(quit&&!eraQ)await moverConta(fc,ent?1:-1);if(!quit&&eraQ)await moverConta(fc,ent?-1:1)}
-    gUlt('fc'+modo,{parc:d.parc,sc:d.sc,forma:d.forma,dv});fechar();aviso('Lançamento salvo'+(modo==='lote'&&!importado?' e custo rateado entre '+ids.length+' lote(s).':'.'));NAV.re();
+    gUlt('fc'+modo,{parc:d.parc,sc:d.sc,forma:d.forma,dv});fechar();aviso('Lançamento salvo'+(rateia?' e custo rateado entre '+ids.length+' lote(s) por '+dv.toLowerCase()+'.':'.'));NAV.re();
   }
 }
 const addMes=(d,n)=>{if(!n)return d;const x=new Date(d+'T12:00:00');const dia=x.getDate();x.setMonth(x.getMonth()+n);if(x.getDate()<dia)x.setDate(0);return x.toISOString().slice(0,10)};
@@ -1691,7 +1711,7 @@ function telaConfig(el){const c=get('config','geral')||{_id:'geral'};el.innerHTM
 
 /* =================== início =================== */
 if(SIM)$('#sim').hidden=false;
-const iniciar=()=>{marcarAtualizado();montarRail();NAV.pilha=[{t:'Início',fn:telaInicio}];NAV.re();setTimeout(autoCustosMP,5000)};
+const iniciar=()=>{marcarAtualizado();montarRail();NAV.pilha=[{t:'Início',fn:telaInicio}];NAV.re();setTimeout(async()=>{await autoCustosMP();await ratearPendentes()},5000)};
 $('#tela').innerHTML='<div class="vazio">Carregando dados…</div>';status(SIM||navigator.onLine);
 /* ---------- login (Supabase Auth): o banco só responde a usuários logados ---------- */
 async function exigirLogin(){
