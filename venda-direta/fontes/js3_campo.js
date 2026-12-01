@@ -326,8 +326,11 @@ function excluirReceb(r){const vai=()=>confirmarExcluir(`Excluir recebimento de 
    (ajuste fica na despesca, sem mexer nos bags).
    ===================================================================== */
 const TARA_K='vd_taraBag',LIQ_K='vd_liqDireto';
-let fb={data:chaveDia(),tanque:'',produtoId:'',bruto:'',tara:ler(TARA_K,''),liq:!!ler(LIQ_K,false),peso:'',qtd:'',obs:''};
-ENTRAR.desp=()=>{fb.data=chaveDia();fb.bruto='';fb.peso='';fb.qtd='';fb.obs=''};
+/* o que está sendo digitado na pesagem fica guardado no aparelho até o bag ser lançado */
+const FB_K='vd_fbRasc';
+let fb=Object.assign({data:chaveDia(),tanque:'',produtoId:'',bruto:'',tara:ler(TARA_K,''),liq:!!ler(LIQ_K,false),peso:'',qtd:'',obs:''},ler(FB_K,{}));
+const fbGuarda=()=>gravar(FB_K,{data:fb.data,tanque:fb.tanque,produtoId:fb.produtoId,bruto:fb.bruto,peso:fb.peso,qtd:fb.qtd,obs:fb.obs});
+ENTRAR.desp=()=>{if(!fb.bruto&&!fb.peso&&!fb.qtd&&!fb.obs)fb.data=chaveDia()};
 /* bruto/tara de bag lançado com líquido direto: bruto = líquido, tara = 0 */
 const brutoBag=b=>b.bruto!=null&&b.bruto!==''?Number(b.bruto):Number(b.peso||0);
 const taraBag=b=>b.tara!=null&&b.tara!==''?Number(b.tara):0;
@@ -407,13 +410,13 @@ RENDER.desp=()=>{
     h+=rodapeHtml(tot,x)}
   el.innerHTML=h;
 };
-CAMPOS.desp=(f,el,ev)=>{if(f==='data'&&ev==='change'){if(el.value){fb.data=el.value;render()}return}
+CAMPOS.desp=(f,el,ev)=>{if(f==='data'&&ev==='change'){if(el.value){fb.data=el.value;fbGuarda();render()}return}
   if(f==='liq'){fb.liq=el.checked;gravar(LIQ_K,fb.liq);render();setTimeout(()=>{const i=$('bagPeso');if(i)i.focus()},40);return}
-  if(['peso','bruto','tara','qtd','obs'].includes(f))fb[f]=el.value;
+  if(['peso','bruto','tara','qtd','obs'].includes(f)){fb[f]=el.value;fbGuarda()}
   if(f==='tara')gravar(TARA_K,fb.tara);
   if(f==='bruto'||f==='tara'){const c=$('liqCalc'),l=liqAtual();if(c)c.innerHTML=`Líquido: <b>${l>0?fmtKg(l)+' kg':(numBR(fb.bruto)>0?'<span style="color:var(--bad)">tara maior que o bruto</span>':'—')}</b>`}};
 ACOES.desp={
-  tq(v){fb.tanque=v;render()},pr(v){fb.produtoId=v;render()},
+  tq(v){fb.tanque=v;fbGuarda();render()},pr(v){fb.produtoId=v;fbGuarda();render()},
   tqNovo(){campoTexto('Novo tanque / viveiro','',n=>{n=n.toUpperCase();if(cad.tanques.some(t=>!t.inativo&&semAcento(t.nome)===semAcento(n))){toast('Já existe');return}cad.tanques.push(toque({id:'tq-'+uid(),nome:n}));salvarCad('Tanque cadastrado');fb.tanque=n;render()},'Ex.: VIVEIRO 01')},
   gravar(){if(!fb.tanque){toast('Escolha o tanque');return}if(!fb.produtoId){toast('Escolha o peixe');return}
     let bruto=null,tara=null;
@@ -422,7 +425,7 @@ ACOES.desp={
     if(despFechada(fb.data)){toast('Despesca encerrada — reabra na Gestão');return}
     const d=despescaDaData(fb.data,true),p=prodPorId(fb.produtoId);
     salvarReg('bags',{id:'bg-'+uid(),despescaId:d.id,data:fb.data,tanque:fb.tanque,produtoId:p.id,produto:p.nome,bruto:fb.liq?null:r3(bruto),tara:fb.liq?null:r3(tara),peso:r3(kg),qtd:parseInt(fb.qtd)||0,obs:fb.obs.trim()},true);
-    fb.bruto='';fb.peso='';fb.qtd='';fb.obs='';render();toast(`Bag de ${fmtKg(kg)} kg líquido gravado`);setTimeout(()=>{const i=$('bagPeso');if(i)i.focus()},40)},
+    fb.bruto='';fb.peso='';fb.qtd='';fb.obs='';fbGuarda();render();toast(`Bag de ${fmtKg(kg)} kg líquido gravado`);setTimeout(()=>{const i=$('bagPeso');if(i)i.focus()},40)},
   bagEd(id){const b=db.bags.find(x=>x.id===id);if(b)editarBag(b)},
   ajTq(k){const d=despescaDaData(fb.data,false);if(d)ajustarTanque(d,k)},
   dif(){const d=despescaDaData(fb.data,false);if(d)janelaDif(d.id,'',despescasOrd().map(x=>x.id))},

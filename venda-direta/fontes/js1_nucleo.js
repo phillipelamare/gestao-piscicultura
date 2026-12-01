@@ -6,7 +6,7 @@
    (Supabase do FJK – Gestão Piscicultura) assim que o sinal volta.
    ===================================================================== */
 const PRAZO=5*60*1000; // quem lançou pode editar/excluir por 5 minutos sem senha
-const VERSAO='25';
+const VERSAO='26';
 const K={cad:'vd_cad',db:'vd_db',fila:'vd_fila',pend:'vd_pend',api:'vd_api',disp:'vd_disp',quem:'vd_quem',rascV:'vd_rascV',sync:'vd_sync',gest:'vd_gestOk'};
 const TABS=['vendas','receb','ajustes','bags','doacoes','custos','repasses'];
 const CATS=['Ração','Oxigênio / Aeração','Combustível / Transporte','Gelo','Mão de obra (fixa)','Mão de obra (diárias)','Insumos veterinários','Energia elétrica','Manutenção / Equipamentos','Alimentação','Hospedagem','Despesas administrativas','Investimentos','Outros'];
