@@ -108,6 +108,7 @@ td .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;f
 .fundo{position:fixed;inset:0;background:#0a1a2a80;z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:24px 10px;overflow:auto;overscroll-behavior:contain}
 .jan{background:#fff;border-radius:14px;width:min(820px,100%);box-shadow:0 12px 40px #0005;margin:auto 0}
 .jan.peq{width:min(440px,100%)}
+.jan.larga{width:min(1400px,96vw)}
 .jan .jt{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--lin);background:var(--az3);border-radius:14px 14px 0 0}
 .jan .jt b{font-size:16px;color:var(--az)}
 .fx{margin-left:auto;width:34px;height:34px;border-radius:8px;border:0;background:var(--er);color:#fff;font-size:18px;font-weight:700;display:grid;place-items:center}
@@ -712,9 +713,9 @@ function menu(el,itens,rodape){el.innerHTML='<div class="grade">'+itens.map((it,
 
 /* =================== janelas, confirmação, senha =================== */
 let travas=0;
-function janela(titulo,html,{peq,botoes}={}){
+function janela(titulo,html,{peq,botoes,larga}={}){
   const f=document.createElement('div');f.className='fundo';
-  f.innerHTML='<div class="jan'+(peq?' peq':'')+'"><div class="jt"><b>'+esc(titulo)+'</b><button class="fx" title="Fechar">✕</button></div><div class="jc">'+html+'</div>'+(botoes?'<div class="jr"></div>':'')+'</div>';
+  f.innerHTML='<div class="jan'+(peq?' peq':'')+(larga?' larga':'')+'"><div class="jt"><b>'+esc(titulo)+'</b><button class="fx" title="Fechar">✕</button></div><div class="jc">'+html+'</div>'+(botoes?'<div class="jr"></div>':'')+'</div>';
   document.body.appendChild(f);travas++;document.body.classList.add('travado');
   const fechar=()=>{fecharLista();fecharTec();f.remove();if(--travas<=0){travas=0;document.body.classList.remove('travado')}};
   f.querySelector('.fx').onclick=fechar;
@@ -1654,7 +1655,7 @@ function nutricaoPorPeriodo(){
 
 /* Histórico de nutrição por tanque (tela + Excel "Relatório de nutrição - TANQUE") */
 function historicoNutricao(tanqueId){
-  const j=janela('Histórico','<div class="form"><div class="f s3"><label>Tanque</label>'+selHtml('ht',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),tanqueId||'','Selecione')+'</div><div class="f s3"><label>De:</label><input type="date" id="hd"></div><div class="f s3"><label>Até:</label><input type="date" id="ha"></div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn sec" id="hf">Filtrar</button><button class="btn ok" id="hx">Excel</button></div></div><div class="tw" id="hb" style="max-height:58vh;overflow:auto"></div>');
+  const j=janela('Histórico','<div class="form"><div class="f s3"><label>Tanque</label>'+selHtml('ht',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),tanqueId||'','Selecione')+'</div><div class="f s3"><label>De:</label><input type="date" id="hd"></div><div class="f s3"><label>Até:</label><input type="date" id="ha"></div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn sec" id="hf">Filtrar</button><button class="btn ok" id="hx">Excel</button></div></div><div class="tw" id="hb" style="max-height:58vh;overflow:auto"></div>',{larga:1});
   let L=[];const g=id=>j.el.querySelector(id);
   const filtrar=async()=>{if(!g('#ht').value){g('#hb').innerHTML='<div class="vazio">Selecione o tanque.</div>';return}g('#hb').innerHTML='<div class="vazio">Buscando…</div>';L=await buscarNutricao({tanque:g('#ht').value,de:g('#hd').value||null,ate:g('#ha').value||null});
     g('#hb').innerHTML='<table class="t"><thead><tr><th>Tanque</th><th>Produto/Mistura</th><th class="n">Quantidade</th><th>Data</th><th>Responsável</th><th>Observações</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+esc(nomeT(n.fk_tanque))+'</td><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+' kg</td><td>'+df(d10(n.data))+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td><td>'+esc(n.observacoes||'-')+'</td></tr>').join('')+'</tbody><tfoot><tr><td colspan="2"><b>'+L.length+' lançamento(s)</b></td><td class="n"><b>'+nf(L.reduce((a,n)=>a+(+n.quantidade||0),0),2)+' kg</b></td><td colspan="3"></td></tr></tfoot></table>'};
@@ -1696,7 +1697,7 @@ function telaNutricao(el){if(NUTV==='lanc')return telaNutricaoLanc(el);
 }
 const nutriImportada=r=>!!(r['Created By']||r.fk_controle_estoque);
 async function lancamentosNutricaoLote(l){
-  const j=janela('Lançamentos de nutrição – '+nomeT(l.fk_tanque)+' · '+l.nome_lote,'<div class="tw" id="lnb" style="max-height:60vh;overflow:auto"><div class="vazio">Buscando…</div></div>');
+  const j=janela('Lançamentos de nutrição – '+nomeT(l.fk_tanque)+' · '+l.nome_lote,'<div class="tw" id="lnb" style="max-height:60vh;overflow:auto"><div class="vazio">Buscando…</div></div>',{larga:1});
   const pinta=async()=>{let L=await buscarNutricao({lote:l._id});L=L.filter(n=>String(n.fk_lote)===String(l._id)&&!n.excluido);
     j.el.querySelector('#lnb').innerHTML=L.length?'<table class="t"><thead><tr><th>Data</th><th>Produto</th><th class="n">Quantidade (kg)</th><th class="n">Valor</th><th>Responsável</th><th>Tipo</th><th>Observações</th><th>Ações</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+df(d10(n.data))+(n.hora?' '+esc(n.hora):'')+'</td><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+'</td><td class="n">'+rs(n.valor_total)+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td><td>'+esc(nutriImportada(n)?'Meu Pescado':(n.os_tipo_nutricao||'—')+(n.nome_mistura?' · '+n.nome_mistura:''))+'</td><td>'+esc(n.observacoes||'')+'</td><td style="white-space:nowrap"><button class="btn pq sec" data-ed="'+esc(n._id)+'">✏️ Editar</button> <button class="btn pq er" data-ex="'+esc(n._id)+'">🗑 Excluir</button></td></tr>').join('')+'</tbody><tfoot><tr class="tot"><td colspan="2">'+L.length+' lançamento(s)</td><td class="n">'+nf(L.reduce((a,n)=>a+(+n.quantidade||0),0),2)+'</td><td class="n">'+rs(L.reduce((a,n)=>a+(+n.valor_total||0),0))+'</td><td colspan="4"></td></tr></tfoot></table>':'<div class="vazio">Nenhuma nutrição lançada neste lote.</div>';
     const ach=id=>L.find(n=>String(n._id)===id);
@@ -1858,12 +1859,12 @@ function ligarHistBio(box,L,depois){const ach=id=>L.find(r=>String(r._id)===id);
   box.querySelectorAll('[data-be]').forEach(b=>b.onclick=()=>editarBiometria(ach(b.dataset.be),depois));
   box.querySelectorAll('[data-bx]').forEach(b=>b.onclick=()=>excluirBiometria(ach(b.dataset.bx),depois))}
 async function historicoBio(l){
-  const j=janela('Histórico','<div class="tw" id="hbb" style="max-height:62vh;overflow:auto"><div class="vazio">Buscando…</div></div><div style="margin-top:8px"><button class="btn xls" id="hbx">Excel</button></div>');
+  const j=janela('Histórico','<div class="tw" id="hbb" style="max-height:70vh;overflow:auto"><div class="vazio">Buscando…</div></div><div style="margin-top:8px"><button class="btn xls" id="hbx">Excel</button></div>',{larga:1});
   let L=[];const pinta=async()=>{try{await buscarHistorico('pesagem','fk_lote',l._id)}catch(e){}L=pesagensL(l).slice().reverse();
     j.el.querySelector('#hbb').innerHTML=L.length?tabelaHistBio(L):'<div class="vazio">Nenhuma biometria neste lote.</div>';ligarHistBio(j.el,L,pinta)};
   j.el.querySelector('#hbx').onclick=async()=>{if(!L.length)return;await baixarXlsx('Histórico de biometria - '+nomeArqData(hoje()),'Histórico de biometria',xlsHistBio(L))};pinta()}
 async function biometriaPorPeriodo(){
-  const j=janela('Biometria por período','<div class="form"><div class="f s3"><label>De:</label><input type="date" id="bpd" value="'+somaDias(hoje(),-1)+'"></div><div class="f s3"><label>Até:</label><input type="date" id="bpa" value="'+hoje()+'"></div><div class="f s4"><label>Tanque</label>'+selHtml('bpt',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),'','Tanque...')+'</div><div class="f s2" style="align-self:end"><button class="btn xls" id="bpx">Excel</button></div></div><div class="tw" id="bpb" style="max-height:60vh;overflow:auto"></div>');
+  const j=janela('Biometria por período','<div class="form"><div class="f s3"><label>De:</label><input type="date" id="bpd" value="'+somaDias(hoje(),-1)+'"></div><div class="f s3"><label>Até:</label><input type="date" id="bpa" value="'+hoje()+'"></div><div class="f s4"><label>Tanque</label>'+selHtml('bpt',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),'','Tanque...')+'</div><div class="f s2" style="align-self:end"><button class="btn xls" id="bpx">Excel</button></div></div><div class="tw" id="bpb" style="max-height:60vh;overflow:auto"></div>',{larga:1});
   const g=id=>j.el.querySelector(id);let L=[];
   const pinta=async()=>{const de=g('#bpd').value,ate=g('#bpa').value,t=g('#bpt').value;g('#bpb').innerHTML='<div class="vazio">Buscando…</div>';try{await buscarHistorico('pesagem',null,null,de,ate)}catch(e){}
     L=all('pesagem').filter(r=>!r.excluido&&(!de||d10(r.data)>=de)&&(!ate||d10(r.data)<=ate)&&(!t||String(r.fk_tanque)===t)).sort((a,b)=>d10(b.data).localeCompare(d10(a.data))||nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));
@@ -2169,7 +2170,7 @@ function aguaExpress(iguais){
       P.forEach(([k])=>{if(v[k]!=null)o[k]=v[k]});await salvar('analiseagua',o)}aviso('Análise de água cadastrada em '+C.ids.length+' tanque(s).');NAV.re();return true}}
   ],C)}
 async function historicoAgua(tanqueId){
-  const j=janela('Histórico de análise de água','<div class="form"><div class="f s3"><label>Tanque</label>'+selHtml('ht',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),tanqueId||'','Selecione')+'</div><div class="f s3"><label>De:</label><input type="date" id="hd"></div><div class="f s3"><label>Até:</label><input type="date" id="ha"></div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn sec" id="hf">Filtrar</button><button class="btn xls" id="hx">Excel</button></div></div><div class="tw" id="hb" style="max-height:58vh;overflow:auto"></div>');
+  const j=janela('Histórico de análise de água','<div class="form"><div class="f s3"><label>Tanque</label>'+selHtml('ht',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),tanqueId||'','Selecione')+'</div><div class="f s3"><label>De:</label><input type="date" id="hd"></div><div class="f s3"><label>Até:</label><input type="date" id="ha"></div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn sec" id="hf">Filtrar</button><button class="btn xls" id="hx">Excel</button></div></div><div class="tw" id="hb" style="max-height:58vh;overflow:auto"></div>',{larga:1});
   let L=[];const g=id=>j.el.querySelector(id);
   const cols=()=>PAR_HIST.filter(([k])=>L.some(r=>r[k]!=null&&r[k]!==''));
   const filtrar=async()=>{if(!g('#ht').value){g('#hb').innerHTML='<div class="vazio">Selecione o tanque.</div>';return}g('#hb').innerHTML='<div class="vazio">Buscando…</div>';
