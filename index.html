@@ -1996,6 +1996,7 @@ function assistente(titulo,passos,C){
     const bb=box.querySelector('.asb');const bts=p.botoes?p.botoes(C):[...(hist.length&&!p.semVoltar?[{t:'Voltar',c:'branco',fn:()=>{i=hist.pop();render()}}]:[]),{t:p.prox||'Próximo',c:'ok',fn:async()=>{const r=p.ok?await p.ok(box,C):true;if(r===true)vai(i+1);else if(typeof r==='string')aviso(r,true)}}];
     bts.forEach(b=>{const x=document.createElement('button');x.className='btn '+(b.c||'');x.textContent=b.t;x.onclick=()=>b.fn(box,C,{prox:()=>vai(i+1),ir:k=>vai(k),fechar:j.fechar});bb.appendChild(x)});
     if(p.init)p.init(box,C);ativarCampos(box)};
+  while(i<passos.length-1&&passos[i].pular&&passos[i].pular(C))i++;
   render();j.render=render;return j}
 const num=s=>{s=String(s??'').trim();if(!s)return 0;return s.includes(',')?(pn(s)||0):(parseFloat(s)||0)};
 const kv=(r,v)=>'<div class="kv"><small>'+r+'</small><b>'+v+'</b></div>';
