@@ -1446,7 +1446,7 @@ function opcoesRegistro(tipo,r,titulo){
 async function desfazer(tipo,r){
   const l=get('lote',r.fk_lote);
   if(tipo==='nutri__o'||tipo==='calcario'){const e=get('estoque',r.fk_estoque);if(e){e.quantidade_total=(+e.quantidade_total||0)+(+r.quantidade||0);await salvar('estoque',e)}if(l){if(tipo==='nutri__o'&&(!e||e.os_tipo_estoque==='Ração'))l.racao_fca=Math.max(0,(+l.racao_fca||0)-(+r.quantidade||0));l.custo_total=Math.max(0,(+l.custo_total||0)-(+r.valor_total||0));await salvar('lote',l)}}
-  if(tipo==='mortalidade'&&l){l.populacao_atual=(+l.populacao_atual||0)+(+r.quantidade||0);l.biomassa=l.populacao_atual*(+l.biometria||0)/1000;if(r.sobrev_antes!=null)l.sobrev_estat=r.sobrev_antes;await salvar('lote',l)}
+  if(tipo==='mortalidade'&&l){l.populacao_atual=(+l.populacao_atual||0)+(+r.quantidade||0);l.biomassa=l.populacao_atual*(+l.biometria||0)/1000;if(r.sobrev_antes!=null)l.sobrev_estat=r.sobrev_antes;else if(r.sobrev_est_diminuida!=null&&l.sobrev_estat!=null)l.sobrev_estat=(+l.sobrev_estat)+(+r.sobrev_est_diminuida);if(+l.populacao_inicial)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial);await salvar('lote',l)}
   if(tipo==='pesagem'&&l&&r.lote_antes){Object.assign(l,r.lote_antes);await salvar('lote',l)}
   if(tipo==='lotevendidos'&&l){
     const un=+r.populacao||0;
@@ -1916,15 +1916,137 @@ async function gravarBiometria(l,d){
     await salvar('pesagem',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biometria:d.bio,biometria_anterior:bAnt,biometria_anterior_data:dAnt,quantidade_animais:d.qtd,peso_total:d.peso,os_tipo_biometria:d.tipoBio||null,foto:d.foto||null,populacao_atual:pop,biomassa:bm,gmd,fca:g>0?(+l.racao_fca||0)/g:null,dias_cultivo:dias(d10(l.data_povoamento_tanque),d.data),sobrev_estat:sob,custo_kg:bm?(+l.custo_total||0)/bm:null,faturamento_esperado:bm*(+l.preco_kg||0),fk_user_responsavel:usuario(),observacao:d.obs,lote_antes:antes});
     if(!l.data_ultima_biometria||d10(d.data)>=d10(l.data_ultima_biometria)){Object.assign(l,{biometria:d.bio,biomassa:bm,populacao_atual:pop,sobrev_estat:sob,data_ultima_biometria:d.data});await salvar('lote',l)}
     return {gmd,bm}}
-function telaMortalidade(el){telaManejoBase(el,{titulo:'Mortalidade',tipo:'mortalidade',botao:'+ Lançar mortalidade',novo:lancarMortalidade,
-  colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Mortes (un)',f:r=>+r.quantidade||0,...fN(),tot:1},{t:'Tipo',f:r=>r.tipo_mortalidade},{t:'Observação',f:r=>r.observacao}]})}
-function lancarMortalidade(){
-  const j=janela('Lançar mortalidade','',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const d=F.dados();const l=get('lote',d.lote);if(!l||!d.data||!(d.q>0))return aviso('Informe o lote, a data e a quantidade.',true);if(d.q>l.populacao_atual)return aviso('A quantidade é maior que a população atual do lote ('+nf(l.populacao_atual)+').',true);
-    const sAnt=l.sobrev_estat??1;await salvar('mortalidade',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,quantidade:d.q,tipo_mortalidade:d.tipo,observacao:d.obs,sobrev_antes:sAnt,coletada:d.tipo==='Coletada'});
-    l.sobrev_estat=l.populacao_atual?sAnt*(l.populacao_atual-d.q)/l.populacao_atual:sAnt;l.populacao_atual-=d.q;l.biomassa=l.populacao_atual*(+l.biometria||0)/1000;l.data_ultima_mortalidade=d.data;await salvar('lote',l);gUlt('mort',{tipo:d.tipo});f();NAV.re()}}]});
-  const F=formulario(j.el,[{k:'lote',r:'Tanque / lote',t:'sel',o:opLotes(),s:'s8'},{k:'data',r:'Data',t:'dt',v:hoje(),s:'s4'},{k:'q',r:'Quantidade de mortes (un)',t:'int',s:'s4'},{k:'tipo',r:'Tipo',t:'sel',o:opT(OP.tipoMort),v:ult('mort').tipo||'Coletada',s:'s4'},{k:'pa',r:'População atual',t:'calc',s:'s4'},{k:'obs',r:'Observação',t:'area',s:'s12'}]);
-  F.on('lote','change',v=>{const l=get('lote',v);F.set('pa',l?nf(l.populacao_atual)+' un':'')});
-}
+/* =================== Mortalidade (igual ao Meu Pescado) =================== */
+let MORV='tanques',MOR_ST='Povoado',MOR_ORD='';
+const mortQ=m=>+m.quantidade||+m.quantidade_mortalidade||0;
+const mortsLote=l=>all('mortalidade').filter(m=>!m.excluido&&String(m.fk_lote)===String(l._id)).sort((a,b)=>d10(a.data).localeCompare(d10(b.data))||String(a['Created Date']||'').localeCompare(String(b['Created Date']||'')));
+const mortTotal=l=>mortsLote(l).reduce((s,m)=>s+mortQ(m),0);
+const popIniSob=l=>+l.pop_inicial_sobrev||+l.populacao_inicial||+l.populacao_atual||0;
+const sobEst=l=>l.sobrev_estat!=null&&l.sobrev_estat!==''?+l.sobrev_estat:(popIniSob(l)?(popIniSob(l)-mortTotal(l))/popIniSob(l):1);
+const respMort=m=>{const u=get('user',m.fk_responsavel)||get('user',m['Created By']);return u?u.nome:''};
+const lotesMortStatus=()=>all('lote').filter(l=>!l.excluido&&(MOR_ST==='Povoado'?l.os_status==='Povoado':l.os_status!=='Povoado'&&l.os_status));
+const MOR_ORDENS=[['Data',(a,b)=>{const x=mortsLote(a).slice(-1)[0],y=mortsLote(b).slice(-1)[0];return d10(y?y.data:'').localeCompare(d10(x?x.data:''))}],['Menor sobrev est.',(a,b)=>sobEst(a)-sobEst(b)],['Maior sobrev est.',(a,b)=>sobEst(b)-sobEst(a)]];
+function telaMortalidade(el){if(MORV==='lanc')return telaMortalidadeLanc(el);
+  const ord=MOR_ORDENS.find(o=>o[0]===MOR_ORD);if(ord&&ESTADOS['Mortalidade'])ESTADOS['Mortalidade'].ord=null;
+  tabela(el,{titulo:'Mortalidade',acoes:'<button class="btn" id="mcd">Cadastrar mortalidade</button><button class="btn xls" id="mxl" title="Relatórios em Excel">'+IC.xls+'Excel ▾</button><button class="btn sec" id="mhs" title="Histórico por período e previsão de mortalidade">🕘 Histórico ▾</button><button class="btn sec" id="mvl">Todos os lançamentos ▶</button>'+
+     '<select id="mst" style="max-width:150px"><option'+(MOR_ST==='Povoado'?' selected':'')+'>Povoado</option><option'+(MOR_ST==='Finalizado'?' selected':'')+'>Finalizado</option></select><select id="mor" style="max-width:190px"><option value="">Ordenar por...</option>'+MOR_ORDENS.map(o=>'<option'+(o[0]===MOR_ORD?' selected':'')+'>'+o[0]+'</option>').join('')+'</select>',
+   linhas:()=>{const L=lotesMortStatus();return ord?L.sort(ord[1]):L},filtros:[{k:'tq',t:'Digite o tanque',f:l=>nomeT(l.fk_tanque)}],ord:ord?null:0,dir:1,
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Últ. cadastro',f:l=>{const u=mortsLote(l).slice(-1)[0];return u?d10(u.data):''},...fDt},
+     {t:'Últ. Mortalidade',f:l=>{const u=mortsLote(l).slice(-1)[0];return u?mortQ(u):0},fmt:v=>nf(v)+' un',n:1},{t:'Mortalidade total',f:l=>mortTotal(l),fmt:v=>nf(v)+' un',n:1,tot:1},
+     {t:'Sobrev est.',f:l=>sobEst(l)*100,fmt:v=>nf(v,2)+'%',n:1,dec:2},{t:'População inicial',f:l=>+l.populacao_inicial||0,fmt:v=>nf(v)+' un',n:1,tot:1},{t:'População atual',f:l=>+l.populacao_atual||0,fmt:v=>nf(v)+' un',n:1,tot:1},
+     {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<button class="btn pq sec" data-ma="h" data-l="'+esc(l._id)+'" title="Histórico">🕘</button>':''}]});
+  const q=id=>el.querySelector(id);
+  q('#mcd').onclick=()=>mortalidadeExpress();q('#mvl').onclick=()=>{MORV='lanc';NAV.re()};
+  q('#mst').onchange=e=>{MOR_ST=e.target.value;NAV.re()};q('#mor').onchange=e=>{MOR_ORD=e.target.value;NAV.re()};
+  q('#mxl').onclick=e=>menuFlutuante(e.currentTarget,[{t:'Acumulado por tanque',fn:xlsMortAcumulado},{t:'Histórico do geral',fn:xlsMortGeral}]);
+  q('#mhs').onclick=e=>menuFlutuante(e.currentTarget,[{t:'Histórico por período',fn:mortalidadePorPeriodo},{t:'Previsão mortalidade',fn:previsaoMortalidade}]);
+  if(!el.__ma){el.__ma=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-ma]');if(!b)return;e.stopPropagation();const l=get('lote',b.dataset.l);if(l)historicoMortalidade(l)},true)}
+  el.insertAdjacentHTML('beforeend','<div id="gmor"></div>');graficoMortalidade(el.querySelector('#gmor'))}
+function telaMortalidadeLanc(el){telaManejoBase(el,{titulo:'Mortalidade · lançamentos',tipo:'mortalidade',botao:'Cadastrar mortalidade',novo:()=>mortalidadeExpress(),extra:'<button class="btn sec" id="mvt">◀ Por tanque</button>',aoMontar:el=>{el.querySelector('#mvt').onclick=()=>{MORV='tanques';NAV.re()}},
+  colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Mortes (un)',f:r=>mortQ(r),...fN(),tot:1},{t:'Tipo',f:r=>r.tipo_mortalidade},{t:'Responsável',f:r=>respMort(r)},{t:'Observação',f:r=>r.observacao}]})}
+/* ---------- Mortalidade express (3 etapas) ---------- */
+function mortalidadeExpress(){
+  const C={resp:meuUsuario(),data:hoje(),obs:'',sel:[],q:{},ok:false};let st;
+  const calc=l=>{const n=+C.q[l._id]||0,pi=popIniSob(l),pa=+l.populacao_atual||0;return {n,np:pa-n,se:sobEst(l)-(pi?n/pi:0),sr:(+l.populacao_inicial||pi)?(pa-n)/(+l.populacao_inicial||pi):0}};
+  const card=(l,inp)=>{const c=calc(l);return '<div class="caixa" style="margin:6px 0;padding:10px"><b>'+esc(nomeT(l.fk_tanque))+'</b>'+(inp?'<div class="f"><input data-mq="'+esc(l._id)+'" inputmode="numeric" placeholder="Número de peixes" value="'+(C.q[l._id]??'')+'"></div>':'')+
+    '<div class="form" data-mc="'+esc(l._id)+'"><div class="f s6">'+kv('Número de peixes',nf(c.n)+' un')+'</div><div class="f s6">'+kv('Nova população',nf(c.np)+' un')+'</div><div class="f s6">'+kv('Nova sobrev. estat.',nf(c.se*100,2)+'%')+'</div><div class="f s6">'+kv('Nova sobrev. rest.',nf(c.sr*100,2)+'%')+'</div></div></div>'};
+  const lotes=()=>C.sel.map(id=>get('lote',id)).filter(Boolean);
+  assistente('Mortalidade express',[
+   {html:C=>'<div class="form"><div class="f s6"><label>Responsável*</label>'+selHtml('mr',opUsuarios(),C.resp,'Responsável')+'</div><div class="f s6"><label>Data de realização*</label><input type="date" id="md" value="'+C.data+'"></div></div><label>Selecione os tanques</label><div id="mts"></div><div class="f"><label>Observações</label><textarea id="mo" placeholder="Observações">'+esc(C.obs)+'</textarea></div>',prox:'Próximo passo',
+    init:b=>{st=seletorTanques(b.querySelector('#mts'),{sel:C.sel})},
+    ok:b=>{C.resp=b.querySelector('#mr').value;C.data=b.querySelector('#md').value;C.obs=b.querySelector('#mo').value;C.sel=st.get();if(!C.resp)return 'Escolha o responsável.';if(!C.data)return 'Informe a data de realização.';return C.sel.length?true:'Selecione ao menos um tanque.'}},
+   {html:C=>'<div style="max-height:55vh;overflow:auto">'+lotes().map(l=>card(l,true)).join('')+'</div>',prox:'Próximo passo',
+    init:b=>b.querySelectorAll('[data-mq]').forEach(i=>i.oninput=()=>{C.q[i.dataset.mq]=num(i.value);const l=get('lote',i.dataset.mq);const c=calc(l);const k=b.querySelector('[data-mc="'+i.dataset.mq+'"]');k.querySelectorAll('b')[0].textContent=nf(c.n)+' un';k.querySelectorAll('b')[1].textContent=nf(c.np)+' un';k.querySelectorAll('b')[2].textContent=nf(c.se*100,2)+'%';k.querySelectorAll('b')[3].textContent=nf(c.sr*100,2)+'%'}),
+    ok:b=>{b.querySelectorAll('[data-mq]').forEach(i=>C.q[i.dataset.mq]=num(i.value));const L=lotes();if(!L.some(l=>(+C.q[l._id]||0)>0))return 'Informe o número de peixes.';const x=L.find(l=>(+C.q[l._id]||0)>(+l.populacao_atual||0));return x?'A mortalidade de '+nomeT(x.fk_tanque)+' é maior que a população atual ('+nf(x.populacao_atual)+' un).':true}},
+   {html:C=>'<div style="max-height:50vh;overflow:auto">'+lotes().filter(l=>(+C.q[l._id]||0)>0).map(l=>card(l,false)).join('')+'</div><p class="msg" style="color:#ff6c00">Você tem certeza que deseja realizar as mortalidades acima?</p><label class="chk"><input type="checkbox" id="mck"> Tenho certeza de que os dados acima estão corretos!</label>',prox:'Confirmar',
+    ok:async b=>{if(!b.querySelector('#mck').checked)return 'Marque a confirmação.';for(const l of lotes()){const n=+C.q[l._id]||0;if(n>0)await gravarMortalidade(l,{data:C.data,q:n,resp:C.resp,obs:C.obs})}aviso('Mortalidade cadastrada.');NAV.re();return true}}],C)}
+async function gravarMortalidade(l,{data,q,resp,obs,tipo='Coletada'}){
+  const sAnt=sobEst(l),pi=popIniSob(l),dim=pi?q/pi:0;
+  await salvar('mortalidade',{data,fk_lote:l._id,fk_tanque:l.fk_tanque,quantidade:q,tipo_mortalidade:tipo,coletada:tipo==='Coletada',observacao:obs||'',fk_responsavel:resp||null,sobrev_antes:sAnt,sobrev_est_diminuida:dim});
+  l.sobrev_estat=sAnt-dim;l.populacao_atual=(+l.populacao_atual||0)-q;l.biomassa=l.populacao_atual*(+l.biometria||0)/1000;if(+l.populacao_inicial)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial);
+  if(!l.data_ultima_mortalidade||d10(data)>=d10(l.data_ultima_mortalidade))l.data_ultima_mortalidade=data;await salvar('lote',l)}
+function lancarMortalidade(){mortalidadeExpress()}
+/* ---------- histórico do tanque ---------- */
+function historicoMortalidade(l){
+  const j=janela('Histórico '+nomeT(l.fk_tanque),'<div style="margin-bottom:8px"><button class="btn xls" id="mhx">'+IC.xls+'Excel</button></div><div class="tw" id="mhb" style="max-height:70vh;overflow:auto"></div>',{larga:1});
+  const pinta=()=>{const L=mortsLote(l).slice().reverse();
+    j.el.querySelector('#mhb').innerHTML=L.length?'<table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th>Data</th><th class="n">Mortalidade</th><th>Responsável</th><th>Observações</th><th>Ações</th></tr></thead><tbody>'+L.map(m=>'<tr><td>'+esc(nomeT(m.fk_tanque||l.fk_tanque))+'</td><td>'+esc(nomeL(m.fk_lote))+'</td><td>'+df(d10(m.data))+'</td><td class="n">'+nf(mortQ(m))+' un</td><td>'+esc(respMort(m)||'-')+'</td><td>'+esc(m.observacao||'-')+'</td><td><button class="btn pq er" data-mx="'+esc(m._id)+'" title="Excluir">🗑</button></td></tr>').join('')+'</tbody></table>':'<div class="vazio">Nenhuma mortalidade neste lote.</div>';
+    j.el.querySelectorAll('[data-mx]').forEach(b=>b.onclick=()=>{const m=get('mortalidade',b.dataset.mx);confirmar('Excluir a mortalidade de <b>'+df(d10(m.data))+'</b> ('+nf(mortQ(m))+' un)? A população volta ao lote.',async()=>{await desfazer('mortalidade',m);aviso('Mortalidade excluída.');pinta();NAV.re()})})};
+  j.el.querySelector('#mhx').onclick=async()=>{const L=mortsLote(l);if(!L.length)return aviso('Não há mortalidades neste lote.',true);await baixarXlsx('Relatório de mortalidade '+nomeArqData(hoje()),'Histórico de mortalidades',linhasXlsMortGeral(L))};pinta()}
+/* ---------- relatórios em Excel (mesmas colunas do Meu Pescado) ---------- */
+const dXls=d=>{const x=d10(d);return x?x.slice(8,10)+'/'+x.slice(5,7)+'/'+x.slice(2,4):''};
+function xlsMortAcumulado(){const L=lotesMortStatus().sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));
+  baixarXlsx('Relatório de mortalidade '+nomeArqData(hoje()),'Últimas mortalidades',[['Tanque','Lote','Último cadastro','Mortalidade (un)','Sobrev est.(%)','População inicial (un)','População atual (un)','Biomassa (kg)'],
+    ...L.map(l=>{const u=mortsLote(l).slice(-1)[0];return [nomeT(l.fk_tanque),l.nome_lote,u?dXls(u.data):'',u?mortTotal(l):'',+(sobEst(l)*100).toFixed(2),+l.populacao_inicial||0,+l.populacao_atual||0,+(+l.biomassa||0).toFixed(2)]})])}
+function linhasXlsMortGeral(M){return [['Tanque','Lote','Data','Últ. Mortalidade (un)','Mortalidade total (un)','Sobrev est. (%)','População inicial (un)','População atual (un)','Biomassa (kg)','Responsável','Observações'],
+  ...M.map(m=>{const l=get('lote',m.fk_lote)||{};return [nomeT(m.fk_tanque||l.fk_tanque),nomeL(m.fk_lote),dXls(m.data),mortQ(m),l._id?mortTotal(l):'',l._id?+(sobEst(l)*100).toFixed(2):'',+l.populacao_inicial||0,+l.populacao_atual||0,+(+l.biomassa||0).toFixed(2),respMort(m),m.observacao||'']})]}
+function xlsMortGeral(){const M=all('mortalidade').filter(m=>!m.excluido&&mortQ(m)>0).sort((a,b)=>d10(a.data).localeCompare(d10(b.data)));
+  baixarXlsx('Relatório de mortalidade '+nomeArqData(hoje()),'Histórico de mortalidades',linhasXlsMortGeral(M))}
+/* ---------- mortalidade por período (lista e total por tanque) ---------- */
+function mortalidadePorPeriodo(){
+  const j=janela('Mortalidade por período','<div class="form"><div class="f s3"><label>De:</label><input type="date" id="mpd" value="'+somaDias(hoje(),-1)+'"></div><div class="f s3"><label>Até:</label><input type="date" id="mpa" value="'+hoje()+'"></div><div class="f s3"><label>Tanque</label>'+selHtml('mpt',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),'','Tanque...')+'</div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn xls" id="mpx" title="Excel">'+IC.xls+'</button><button class="btn sec" id="mpc" title="Total por tanque do período">🧮</button></div></div><div class="tw" id="mpb" style="max-height:60vh;overflow:auto"></div>',{larga:1});
+  const g=id=>j.el.querySelector(id);let L=[],tot=false;
+  const pinta=()=>{const de=g('#mpd').value,ate=g('#mpa').value,t=g('#mpt').value;
+    L=all('mortalidade').filter(m=>!m.excluido&&(!de||d10(m.data)>=de)&&(!ate||d10(m.data)<=ate)&&(!t||String(m.fk_tanque)===t)).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)));
+    g('#mpc').classList.toggle('ok',tot);
+    if(!L.length){g('#mpb').innerHTML='<div class="vazio">Não há mortalidades nesse período</div>';return}
+    if(tot){const m=new Map();L.forEach(x=>{const k=nomeT(x.fk_tanque);m.set(k,(m.get(k)||0)+mortQ(x))});const T=L.reduce((s,x)=>s+mortQ(x),0);
+      g('#mpb').innerHTML='<div style="display:flex;justify-content:space-between"><b>Total por tanque do período</b><b>Total: '+nf(T)+' un</b></div><table class="t"><tbody>'+[...m].map(([k,v])=>'<tr><td>'+esc(k)+' → '+nf(v)+' un</td></tr>').join('')+'</tbody></table>';return}
+    g('#mpb').innerHTML='<table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th>Data</th><th class="n">Mortalidade</th><th>Responsável</th><th>Observações</th></tr></thead><tbody>'+L.map(m=>'<tr><td>'+esc(nomeT(m.fk_tanque))+'</td><td>'+esc(nomeL(m.fk_lote))+'</td><td>'+df(d10(m.data))+'</td><td class="n">'+nf(mortQ(m))+' un</td><td>'+esc(respMort(m)||'-')+'</td><td>'+esc(m.observacao||'-')+'</td></tr>').join('')+'</tbody></table>'};
+  ['#mpd','#mpa','#mpt'].forEach(id=>g(id).onchange=pinta);g('#mpc').onclick=()=>{tot=!tot;pinta()};
+  g('#mpx').onclick=async()=>{if(!L.length)return aviso('Não há mortalidades nesse período.',true);await baixarXlsx('Mortalidade por período ('+nomeArqData(g('#mpd').value)+' até '+nomeArqData(g('#mpa').value)+')','Mortalidade',[['Tanque','Lote','Data','Mortalidade','Responsável','Observação'],...L.map(m=>[nomeT(m.fk_tanque),nomeL(m.fk_lote),dXls(m.data),mortQ(m),respMort(m),m.observacao||''])])};pinta()}
+/* ---------- previsão de mortalidade (gravada no lote ao sair do campo, como no Meu Pescado) ---------- */
+function previsaoMortalidade(){const L=povoados().sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));
+  const j=janela('Previsão de mortalidade','<div class="tw" style="max-height:70vh;overflow:auto"><table class="t"><thead><tr><th>Tanques</th><th>Previsão mort.</th><th class="n">Mortalidade</th><th class="n">Sobrevivência</th></tr></thead><tbody>'+L.map(l=>{const mt=mortTotal(l);return '<tr><td>'+esc(nomeT(l.fk_tanque))+'</td><td><input data-pv="'+esc(l._id)+'" inputmode="numeric" placeholder="Previsão" style="max-width:120px" value="'+(l.previsao_mortalidade!=null&&l.previsao_mortalidade!==''?nf(l.previsao_mortalidade):'')+'"></td><td class="n">'+(mt?nf(mt):'-')+'</td><td class="n">'+nf(sobEst(l)*100,2)+'%</td></tr>'}).join('')+'</tbody></table></div>',{peq:0});
+  j.el.querySelectorAll('[data-pv]').forEach(i=>i.onchange=async()=>{const l=get('lote',i.dataset.pv);const v=i.value.trim()===''?null:num(i.value);l.previsao_mortalidade=v;await salvar('lote',l)})}
+/* ---------- gráfico de mortalidade ---------- */
+const MORG={todos:true,lotes:[],de:'',ate:'',vis:'linha',lin:'lote',agr:'dia'};
+function graficoMortalidade(box){
+  const M=all('mortalidade').filter(m=>!m.excluido&&mortQ(m)>0);const ativos=[...new Set(M.map(m=>String(m.fk_lote)))].filter(id=>get('lote',id));
+  const ops=ativos.map(id=>({v:id,t:nomeL(id)}));const datas=M.map(m=>d10(m.data)).sort();if(!MORG.de)MORG.de=datas[0]||hoje();if(!MORG.ate)MORG.ate=datas[datas.length-1]||hoje();
+  const seg=(k,o)=>'<span class="seg2" style="display:inline-flex">'+o.map(([v,t])=>'<button type="button" style="padding:4px 10px;min-height:0" data-g'+k+'="'+v+'" class="'+(MORG[k]===v?'on':'')+'">'+t+'</button>').join('')+'</span>';
+  box.innerHTML=gCaixa('Gráfico de mortalidade','<div class="form" style="align-items:end"><div class="f s4"><label>Lotes</label><div id="gml"></div></div><div class="f s3"><label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="gmt" style="width:auto;height:auto"'+(MORG.todos?' checked':'')+'> Todos os lotes ativos ('+ativos.length+')</label></div><div class="f s2"><label>De</label><input type="date" id="gmd" value="'+MORG.de+'"></div><div class="f s2"><label>Até</label><input type="date" id="gma" value="'+MORG.ate+'"></div></div>'+
+    '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:8px 0">'+seg('vis',[['linha','📈 Linha'],['barras','📊 Barras empilhadas'],['tabela','▦ Tabela']])+'<span>'+(MORG.vis==='tabela'?'':'Linhas '+seg('lin',[['soma','Somadas'],['lote','Por lote']])+' ')+'Agrupar por '+seg('agr',[['dia','Dia'],['semana','Semana'],['mes','Mês']])+'</span></div><div id="gmk"></div><div id="gmg"></div>',
+    '<span>'+(MORG.vis==='tabela'?'<button class="btn xls" id="gmx">'+IC.xls+'Baixar Excel</button> ':'')+'<button class="btn" id="gmp" style="background:#ff6c00;color:#fff">⬇ Baixar PDF</button></span>');
+  const q=id=>box.querySelector(id);
+  const cx=criarCaixa(q('#gml'),{opcoes:ops,multi:true,ph:'Todos os lotes ativos',valor:MORG.todos?ops.map(o=>o.v):MORG.lotes,onChange:v=>{MORG.lotes=v;MORG.todos=false;graficoMortalidade(box)}});
+  if(MORG.todos)q('#gml').style.opacity='.5';
+  q('#gmt').onchange=e=>{MORG.todos=e.target.checked;if(!MORG.todos)MORG.lotes=ativos.slice();graficoMortalidade(box)};
+  q('#gmd').onchange=e=>{MORG.de=e.target.value;graficoMortalidade(box)};q('#gma').onchange=e=>{MORG.ate=e.target.value;graficoMortalidade(box)};
+  box.querySelectorAll('[data-gvis],[data-glin],[data-gagr]').forEach(b=>b.onclick=()=>{const k=b.dataset.gvis?'vis':b.dataset.glin?'lin':'agr';MORG[k]=b.dataset['g'+k];graficoMortalidade(box)});
+  const sel=new Set(MORG.todos?ativos:MORG.lotes);const R=M.filter(m=>sel.has(String(m.fk_lote))&&d10(m.data)>=MORG.de&&d10(m.data)<=MORG.ate);
+  const chave=d=>{d=d10(d);if(MORG.agr==='mes')return d.slice(0,7);if(MORG.agr==='semana'){const x=new Date(d+'T12:00');x.setDate(x.getDate()-x.getDay());return x.toISOString().slice(0,10)}return d};
+  const rot=k=>MORG.agr==='mes'?k.slice(5,7)+'/'+k.slice(0,4):dd2(k);
+  const cats=[...new Set(R.map(m=>chave(m.data)))].sort();const LT=[...new Set(R.map(m=>String(m.fk_lote)))];
+  const val=(lid,k)=>R.filter(m=>String(m.fk_lote)===lid&&chave(m.data)===k).reduce((s,m)=>s+mortQ(m),0);
+  const tot=R.reduce((s,m)=>s+mortQ(m),0);const porDia=new Map();R.forEach(m=>porDia.set(d10(m.data),(porDia.get(d10(m.data))||0)+mortQ(m)));const pior=[...porDia].sort((a,b)=>b[1]-a[1])[0];const ultD=[...porDia.keys()].sort().slice(-1)[0];
+  q('#gmk').innerHTML='<div class="form"><div class="f s4 caixa" style="padding:10px">'+kv('Total de mortes',nf(tot))+'<small>'+(ultD?'Último registro: '+df(ultD):'')+'</small></div><div class="f s4 caixa" style="padding:10px">'+kv('Média por dia',nf(porDia.size?tot/porDia.size:0,1))+'<small>'+porDia.size+' dias com registro</small></div><div class="f s4 caixa" style="padding:10px">'+kv('Pior dia',pior?nf(pior[1]):'-')+'<small>'+(pior?df(pior[0]):'')+'</small></div></div>';
+  const totL=LT.map(id=>[id,R.filter(m=>String(m.fk_lote)===id).reduce((s,m)=>s+mortQ(m),0)]).sort((a,b)=>b[1]-a[1]);
+  const chips='<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px">'+totL.map(([id,v],i)=>'<span class="caixa" style="padding:4px 10px;margin:0;font-size:12px"><b style="color:'+CORES_G[i%CORES_G.length]+'">━</b> '+esc(nomeL(id))+' <b>'+nf(v)+'</b> <small>'+nf(tot?v/tot*100:0,1)+'%</small></span>').join('')+'</div>';
+  const ordL=totL.map(x=>x[0]);
+  if(!R.length){q('#gmg').innerHTML=G_VAZIO}
+  else if(MORG.vis==='tabela'){q('#gmg').innerHTML='<div class="tw"><table class="t"><thead><tr><th>'+(MORG.agr==='mes'?'Mês':MORG.agr==='semana'?'Semana':'Dia')+'</th>'+ordL.map((id,i)=>'<th class="n"><b style="color:'+CORES_G[i%CORES_G.length]+'">●</b> '+esc(nomeL(id))+'</th>').join('')+'<th class="n">Total</th></tr></thead><tbody>'+cats.map(k=>'<tr><td>'+rot(k)+'</td>'+ordL.map(id=>'<td class="n">'+nf(val(id,k))+'</td>').join('')+'<td class="n">'+nf(ordL.reduce((s,id)=>s+val(id,k),0))+'</td></tr>').join('')+'<tr><td><b>Total</b></td>'+ordL.map(id=>'<td class="n"><b>'+nf(totL.find(x=>x[0]===id)[1])+'</b></td>').join('')+'<td class="n"><b>'+nf(tot)+'</b></td></tr></tbody></table></div>'}
+  else if(MORG.vis==='barras'){q('#gmg').innerHTML=gPilha(cats.map(rot),ordL.map((id,i)=>({n:nomeL(id),cor:CORES_G[i%CORES_G.length],v:cats.map(k=>val(id,k))})))+chips}
+  else{const S=MORG.lin==='soma'?[{n:'Total',cor:CORES_G[0],v:cats.map(k=>ordL.reduce((s,id)=>s+val(id,k),0)),tipo:'linha'}]:ordL.map((id,i)=>({n:nomeL(id),cor:CORES_G[i%CORES_G.length],tipo:'linha',v:cats.map(k=>{const v=val(id,k);return v||0})}));
+    q('#gmg').innerHTML='<small>Mortes</small>'+gCat(cats.map(rot),S,{fy:v=>nf(v,0)}).replace(/<div style="display:flex;flex-wrap:wrap;gap:12px[^]*$/,'')+chips}
+  const linhasTab=()=>[[MORG.agr==='mes'?'Mês':MORG.agr==='semana'?'Semana':'Dia',...ordL.map(id=>nomeL(id)),'Total'],...cats.map(k=>[rot(k),...ordL.map(id=>val(id,k)),ordL.reduce((s,id)=>s+val(id,k),0)]),['Total',...ordL.map(id=>totL.find(x=>x[0]===id)[1]),tot]];
+  if(q('#gmx'))q('#gmx').onclick=()=>baixarXlsx('Gráfico de mortalidade '+nomeArqData(hoje()),'Mortalidade',linhasTab());
+  q('#gmp').onclick=async()=>{if(!R.length)return aviso('Nenhuma mortalidade no período.',true);try{const {doc,cab}=await pdfNovo('Gráfico de mortalidade');cab();doc.setFontSize(9);doc.text('Período: '+df(MORG.de)+' a '+df(MORG.ate)+'   ·   Total de mortes: '+nf(tot)+'   ·   Média por dia: '+nf(porDia.size?tot/porDia.size:0,1)+'   ·   Pior dia: '+(pior?nf(pior[1])+' ('+df(pior[0])+')':'-'),10,34);
+    const svg=q('#gmg svg');if(svg){const img=await svgPng(svg,1800);doc.addImage(img,'JPEG',10,40,277,95)}
+    const T=linhasTab();doc.autoTable({startY:svg?140:40,margin:{top:26},didDrawPage:d=>{if(d.pageNumber>1)cab()},head:[T[0]],body:T.slice(1).map(r=>r.map((v,i)=>i?nf(v):v)),styles:{fontSize:7,halign:'center'},headStyles:{fillColor:[12,71,97]}});
+    await compartilhar(doc.output('blob'),'Gráfico de mortalidade - '+(CFG.FAZENDA||'')+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}}
+/* barras empilhadas (SVG) */
+function gPilha(cats,S,o={}){if(!cats.length)return G_VAZIO;const W=900,rot=cats.length>8,H=300+(rot?40:0),m={l:58,r:20,t:16,b:rot?80:40};
+  const tops=cats.map((c,i)=>S.reduce((s,x)=>s+(+x.v[i]||0),0));const y1=Math.max(1,...tops)*1.1;const cw=(W-m.l-m.r)/cats.length,bw=Math.min(46,cw*.7);
+  const Y=v=>H-m.b-v/y1*(H-m.t-m.b);let g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;font:11px sans-serif">';
+  for(let i=0;i<=5;i++){const v=y1*i/5;g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e6ebef"/><text x="'+(m.l-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" fill="#667">'+nf(v,0)+'</text>'}
+  cats.forEach((c,i)=>{const x=m.l+cw*(i+.5);g+=rot?'<text transform="translate('+x+','+(H-m.b+10)+') rotate(-45)" text-anchor="end" fill="#556">'+gEsc(c)+'</text>':'<text x="'+x+'" y="'+(H-m.b+16)+'" text-anchor="middle" fill="#556">'+gEsc(c)+'</text>';
+    let acc=0;S.forEach(s=>{const v=+s.v[i]||0;if(!v)return;g+='<rect x="'+(x-bw/2)+'" y="'+Y(acc+v)+'" width="'+bw+'" height="'+Math.max(.5,Y(acc)-Y(acc+v))+'" fill="'+s.cor+'"><title>'+gEsc(c+' · '+s.n+': '+nf(v))+'</title></rect>';acc+=v})});
+  return g+'</svg>'}
+/* SVG -> PNG (para colocar gráficos no PDF) */
+function svgPng(svg,larg=1600){return new Promise((ok,er)=>{const vb=svg.viewBox.baseVal;const w=vb&&vb.width||svg.clientWidth||900,h=vb&&vb.height||svg.clientHeight||300;
+  const s=new XMLSerializer().serializeToString(svg).replace('<svg','<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"').replace(/xmlns="http:\/\/www.w3.org\/2000\/svg" (xmlns="http:\/\/www.w3.org\/2000\/svg")/,'$1');
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=larg;c.height=Math.round(larg*h/w);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.88))};im.onerror=er;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)})}
 /* =================== Transferência de tanque (igual ao Meu Pescado) =================== */
 /* linhas normalizadas: uma por origem→destino (registros "Filho" do MP, ou "Pai" antigos deste sistema com destino) */
 function linhasTransf(){const T=all('transferencia_tanque').filter(t=>!t.excluido);const pais=new Map(T.filter(t=>t.os_pai_filho==='Pai').map(t=>[String(t._id),t]));
@@ -2222,15 +2344,81 @@ function biometriaPorIgual(){
      prox:'Confirmar',ok:async b=>{if(!b.querySelector('#bk').checked)return 'Marque a confirmação.';const foto=C.foto?await salvarAnexo(C.foto,{ref_tipo:'pesagem',descricao:'Foto da biometria por igual'}):null;for(const id of C.ids){const l=get('lote',id);await gravarBiometria(l,{data:C.data,bio:C.bio,tipoBio:'Por igual',pop:l.populacao_atual,foto})}aviso('Biometria lançada em '+C.ids.length+' tanque(s).');NAV.re();return true}}
   ],C);
 }
-function telaCalagem(el){telaManejoBase(el,{titulo:'Fertilização e calagem',tipo:'calcario',botao:'+ Lançar fertilização / calagem',novo:lancarCalagem,filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'pr',t:'Produto',f:r=>nomeE(r.fk_estoque)}],
-  colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>r.fk_lote?nomeL(r.fk_lote):''},{t:'Produto',f:r=>nomeE(r.fk_estoque)},{t:'Quantidade',f:r=>+r.quantidade||0,...fN(1),tot:1},{t:'Valor',f:r=>+r.valor_total||0,...fR,tot:1}]})}
-function lancarCalagem(){
-  const j=janela('Lançar fertilização / calagem','',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const d=F.dados();const e=get('estoque',d.est);if(!d.tq||!d.tq.length||!e||!(d.q>0)||!d.data)return aviso('Informe tanques, produto, quantidade e data.',true);
-    const tqs=d.tq.map(id=>get('viveiros',id));const q=d.modo==='Total dividido por igual'?d.q/tqs.length:d.q;const vm=+e.valor_medio||0;
-    for(const t of tqs){const l=t.os_status==='Ocupado'?get('lote',t.fk_lote_atual):null;await salvar('calcario',{data:d.data,fk_tanque:t._id,fk_lote:l&&l._id,fk_estoque:e._id,quantidade:q,valor_total:q*vm});if(l){l.custo_total=(+l.custo_total||0)+q*vm;await salvar('lote',l)}}
-    const tot=q*tqs.length;e.quantidade_total=(+e.quantidade_total||0)-tot;await salvar('estoque',e);await salvar('controleestoque',{data:d.data,fk_estoque:e._id,os_tipo_controle:'Calagem',quantidade_utilizada:tot,valor_unitario:vm,valor_total:tot*vm,quantidade_estoque:e.quantidade_total});f();aviso('Lançado em '+tqs.length+' tanque(s), '+nf(tot,1)+' '+(e.os_unidade||''));NAV.re()}}]});
-  const F=formulario(j.el,[{k:'data',r:'Data',t:'dt',v:hoje(),s:'s4'},{k:'est',r:'Produto',t:'sel',o:opEst(e=>['Calcário','Fertilizante','Sanitário'].includes(e.os_tipo_estoque)),s:'s8'},{k:'tq',r:'Tanques',t:'multi',o:opTanques(),v:[],ph:'Selecione os tanques',s:'s8'},{k:'q',r:'Quantidade',t:'num',d:1,s:'s4'},{k:'modo',r:'A quantidade é',t:'sel',o:opT(['Por tanque','Total dividido por igual']),v:'Por tanque',s:'s6'}]);
-}
+/* =================== Fertilização e calagem (igual ao Meu Pescado) =================== */
+let CALV='tanques';
+const estCal=e=>['Calcário','Fertilizante','Sanitário'].includes(e.os_tipo_estoque);
+const calsLote=l=>all('calcario').filter(r=>!r.excluido&&String(r.fk_lote)===String(l._id)).sort((a,b)=>d10(a.data).localeCompare(d10(b.data))||String(a['Created Date']||'').localeCompare(String(b['Created Date']||'')));
+const unE=e=>(e&&(e.os_unidade||e.unidade))||'kg';
+function telaCalagem(el){if(CALV==='lanc')return telaCalagemLanc(el);
+  const U=l=>calsLote(l).slice(-1)[0];
+  tabela(el,{titulo:'Fertilização/Calagem',acoes:'<button class="btn" id="cxp">Fertilização/Calagem express</button><button class="btn" id="cpr">Fertilização/Calagem proporcional</button><button class="btn" id="cig">Fertilização/Calagem por igual</button><button class="btn sec" id="cpp" title="Fertilização/Calagem por período">🕘 Por período</button><button class="btn sec" id="cvl">Todos os lançamentos ▶</button>',
+   linhas:()=>povoados().filter(l=>U(l)),filtros:[{k:'tq',t:'Escolha o tanque',f:l=>nomeT(l.fk_tanque)}],ord:0,dir:1,
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Último cadastro',f:l=>d10(U(l).data),...fDt},{t:'Responsável',f:l=>nomeU(U(l).fk_responsavel)||respMort(U(l))},{t:'Produto',f:l=>nomeE(U(l).fk_estoque)},{t:'Quantidade',f:l=>+U(l).quantidade||0,fmt:(v,l)=>nf(v,2)+(l&&l._id?unE(get('estoque',U(l).fk_estoque)):'kg'),n:1,dec:2},
+     {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<button class="btn pq sec" data-ca="h" data-l="'+esc(l._id)+'" title="Histórico">🕘</button>':''}]});
+  const q=id=>el.querySelector(id);
+  q('#cxp').onclick=()=>calagemModo('express');q('#cpr').onclick=()=>calagemModo('proporcional');q('#cig').onclick=()=>calagemModo('igual');q('#cpp').onclick=calagemPorPeriodo;q('#cvl').onclick=()=>{CALV='lanc';NAV.re()};
+  if(!el.__ca){el.__ca=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-ca]');if(!b)return;e.stopPropagation();const l=get('lote',b.dataset.l);if(l)historicoCalagem(l)},true)}}
+function telaCalagemLanc(el){telaManejoBase(el,{titulo:'Fertilização e calagem · lançamentos',tipo:'calcario',botao:'Fertilização/Calagem express',novo:()=>calagemModo('express'),extra:'<button class="btn sec" id="cvt">◀ Por tanque</button>',aoMontar:el=>{el.querySelector('#cvt').onclick=()=>{CALV='tanques';NAV.re()}},filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'pr',t:'Produto',f:r=>nomeE(r.fk_estoque)}],
+  colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>r.fk_lote?nomeL(r.fk_lote):''},{t:'Produto',f:r=>nomeE(r.fk_estoque)},{t:'Quantidade',f:r=>+r.quantidade||0,...fN(2),tot:1},{t:'Valor',f:r=>+r.valor_total||0,...fR,tot:1},{t:'Responsável',f:r=>nomeU(r.fk_responsavel)||respMort(r)}]})}
+/* ---------- express / proporcional (pela área do tanque) / por igual ---------- */
+function calagemModo(modo){
+  const TIT={express:'Fertilização/ calagem',proporcional:'Calagem proporcional',igual:'Calagem por igual'}[modo];
+  const C={resp:meuUsuario(),data:hoje(),obs:'',ids:[],est:'',q:{},total:null};
+  const L=()=>lotesSel(C),area=l=>+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0;
+  C.itens=()=>{const e=get('estoque',C.est);if(!e)return[];return L().map(l=>({l,e,q:+C.q[l._id]||0})).filter(x=>x.q>0)};
+  const pDados={html:C=>'<div class="form"><div class="f s6"><label>Responsável*</label>'+selHtml('cr',opUsuarios(),C.resp,'Responsável')+'</div><div class="f s6"><label>Data de realização*</label><input type="date" id="cd" value="'+C.data+'"></div></div>'+(modo==='express'?'':'<div id="cst"></div>')+'<div class="f"><label>Observações</label><textarea id="co" placeholder="Observações">'+esc(C.obs)+'</textarea></div>',prox:'Próximo passo',
+    init:(b,C)=>{if(modo!=='express')C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids})},
+    ok:(b,C)=>{C.resp=b.querySelector('#cr').value;C.data=b.querySelector('#cd').value;C.obs=b.querySelector('#co').value;if(!C.resp)return 'Escolha o responsável.';if(!C.data)return 'Informe a data de realização.';if(modo!=='express'){C.ids=C._S.get();if(!C.ids.length)return 'Selecione ao menos um tanque.'}return true}};
+  const pTanques={html:()=>'<div id="cst"></div>',init:(b,C)=>{C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids})},prox:'Próximo passo',ok:(b,C)=>{C.ids=C._S.get();return C.ids.length?true:'Selecione ao menos um tanque.'}};
+  const pProduto={html:C=>{const e=get('estoque',C.est);const op=opEst(estCal).map(o=>{const x=get('estoque',o.v);return {v:o.v,t:o.t+' - ('+(x&&x.os_tipo_estoque||'')+' '+unE(x)+')'}});
+     let h=modo==='express'?'<div class="f"><label>'+(e?'Item do estoque ('+unE(e)+')':'Produto do estoque*')+'</label>'+selHtml('ce',op,C.est,'Escolha o produto')+'</div>'
+       :'<div class="form"><div class="f s6"><label>Produto do estoque*</label>'+selHtml('ce',op,C.est,'Escolha o produto')+'</div><div class="f s6"><label>Quantidade total*</label><input id="cqt" inputmode="decimal" placeholder="Quantidade total" value="'+(C.total!=null?nf(C.total,2):'')+'"></div></div>';
+     if(!e&&modo==='express')return h+'<p class="msg">Selecione um estoque para distribuir as quantidades entre os tanques.</p>';
+     h+='<div class="form">'+L().map(l=>'<div class="f s6"><label>'+esc(nomeT(l.fk_tanque))+(modo==='express'?'':' ('+(e?unE(e):'')+')')+'</label><input data-cl="'+esc(l._id)+'" inputmode="decimal" placeholder="Quantidade" value="'+(C.q[l._id]!=null?nf(C.q[l._id],4):'')+'">'+(modo==='proporcional'?'<small>Tam. do tanque: '+nf(area(l),2)+' m²</small>':'')+'</div>').join('')+'</div><div id="ces"></div>';return h},
+   init:(b,C)=>{const s=b.querySelector('#ce');s.onchange=()=>{C.est=s.value;C._re()};const e=get('estoque',C.est);const ins=[...b.querySelectorAll('[data-cl]')];
+     const at=()=>{ins.forEach(i=>C.q[i.dataset.cl]=num(i.value));const soma=ins.reduce((a,i)=>a+num(i.value),0);if(!e||!b.querySelector('#ces'))return;const ap=(+e.quantidade_total||0)-soma;
+       b.querySelector('#ces').innerHTML='<div class="dsp3">'+kv('Em estoque',nf(e.quantidade_total,4)+' '+unE(e))+kv('Após','<span style="color:'+(ap<0?'#d00':'inherit')+'">'+nf(ap,4)+' '+unE(e)+'</span>')+'</div>'+(ap<0?'<p class="msg" style="color:#ff6c00">Estoque insuficiente, realize uma entrada para prosseguir!</p>':'')};
+     ins.forEach(i=>i.oninput=at);
+     const t=b.querySelector('#cqt');if(t)t.oninput=()=>{C.total=num(t.value);const Ls=L();const sa=Ls.reduce((a,l)=>a+area(l),0);ins.forEach(i=>{const l=get('lote',i.dataset.cl);i.value=nf(modo==='igual'||!sa?C.total/Ls.length:C.total*area(l)/sa,4)});at()};
+     at()},
+   prox:'Próximo passo',ok:()=>{const e=get('estoque',C.est);if(!e)return 'Escolha o produto do estoque.';const it=C.itens();if(!it.length)return 'Informe a quantidade de ao menos um tanque.';const soma=it.reduce((a,x)=>a+x.q,0);return soma>(+e.quantidade_total||0)+1e-9?'Estoque insuficiente, realize uma entrada para prosseguir!':true}};
+  const pConf={html:C=>{const it=C.itens(),e=get('estoque',C.est);const tot=it.reduce((a,x)=>a+x.q,0);
+     return '<p>'+TIT+' · <b>'+df(C.data)+'</b> · Responsável: <b>'+esc((get('user',C.resp)||{}).nome||'-')+'</b></p><div class="tw"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th>Produto</th><th class="n">Quantidade</th></tr></thead><tbody>'+it.map(x=>'<tr><td>'+esc(nomeT(x.l.fk_tanque))+'</td><td>'+esc(x.l.nome_lote)+'</td><td>'+esc(e.nome_estoque)+'</td><td class="n">'+nf(x.q,2)+' '+unE(e)+'</td></tr>').join('')+'</tbody><tfoot><tr class="tot"><td colspan="3">Total</td><td class="n">'+nf(tot,2)+' '+unE(e)+'</td></tr></tfoot></table></div>'+(C.obs?'<p>Observações: '+esc(C.obs)+'</p>':'')+'<label class="rd"><input type="checkbox" id="ck"> Tenho certeza de que os dados acima estão corretos!</label>'},
+   prox:'Confirmar',ok:async(b,C)=>{if(!b.querySelector('#ck').checked)return 'Marque a confirmação.';await gravarCalagem(C,C.itens());return true}};
+  const j=assistente(TIT,modo==='express'?[pDados,pTanques,pProduto,pConf]:[pDados,pProduto,pConf],C);C._re=()=>j.render()}
+async function gravarCalagem(C,itens){const e=itens[0].e,vm=+e.valor_medio||0;let soma=0;
+  for(const x of itens){const v=x.q*vm;soma+=x.q;await salvar('calcario',{data:C.data,fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,fk_estoque:e._id,quantidade:x.q,valor_total:v,fk_responsavel:C.resp||null,observacoes:C.obs||null});x.l.custo_total=(+x.l.custo_total||0)+v;await salvar('lote',x.l)}
+  e.quantidade_total=(+e.quantidade_total||0)-soma;await salvar('estoque',e);
+  await salvar('controleestoque',{data:C.data,fk_estoque:e._id,os_tipo_controle:'Calagem',quantidade_utilizada:soma,valor_unitario:vm,valor_total:soma*vm,quantidade_estoque:e.quantidade_total,fk_usuario:usuario()});
+  aviso('Fertilização/calagem lançada em '+itens.length+' tanque(s): '+nf(soma,2)+' '+unE(e)+'.');NAV.re()}
+async function excluirCalagem(r,depois){confirmar('Excluir a fertilização/calagem de <b>'+df(d10(r.data))+'</b> ('+nf(r.quantidade,2)+' de '+esc(nomeE(r.fk_estoque))+')? A quantidade volta para o estoque e o custo do lote é ajustado.',async()=>{
+  const e=get('estoque',r.fk_estoque),l=get('lote',r.fk_lote),q=+r.quantidade||0,v=+r.valor_total||0;
+  if(e){e.quantidade_total=(+e.quantidade_total||0)+q;await salvar('estoque',e);await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,os_tipo_controle:'Calagem',quantidade_utilizada:-q,valor_unitario:q?v/q:0,valor_total:-v,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),observacao:'Estorno de fertilização/calagem excluída – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
+  if(l){l.custo_total=Math.max(0,(+l.custo_total||0)-v);await salvar('lote',l)}await excluir('calcario',r._id);aviso('Lançamento excluído e estoque ajustado.');depois&&depois();NAV.re()})}
+/* ---------- histórico do tanque (lote atual) ---------- */
+function historicoCalagem(l){
+  const j=janela('Histórico','<div class="form"><div class="f s3"><label>De:</label><input type="date" id="chd"></div><div class="f s3"><label>Até:</label><input type="date" id="cha"></div></div><div class="tw" id="chb" style="max-height:60vh;overflow:auto"></div><div style="margin-top:8px"><button class="btn xls" id="chx" title="Excel dos marcados (ou de todos)">'+IC.xls+'Excel</button></div>',{larga:1});
+  const g=id=>j.el.querySelector(id);let L=[];
+  const pinta=()=>{const de=g('#chd').value,ate=g('#cha').value;L=calsLote(l).filter(r=>(!de||d10(r.data)>=de)&&(!ate||d10(r.data)<=ate)).reverse();
+    g('#chb').innerHTML=L.length?'<table class="t"><thead><tr><th></th><th>Lote</th><th>Produto/Mistura</th><th class="n">Quantidade</th><th>Data</th><th>Responsável</th><th>Observações</th><th>Ações</th></tr></thead><tbody>'+L.map(r=>'<tr><td><input type="checkbox" data-cm="'+esc(r._id)+'" style="width:auto"></td><td>'+esc(nomeL(r.fk_lote))+'</td><td>'+esc(nomeE(r.fk_estoque))+'</td><td class="n">'+nf(r.quantidade,2)+' '+unE(get('estoque',r.fk_estoque))+'</td><td>'+df(d10(r.data))+'</td><td>'+esc(nomeU(r.fk_responsavel)||respMort(r)||'-')+'</td><td>'+esc(r.observacoes||'-')+'</td><td><button class="btn pq er" data-cx="'+esc(r._id)+'" title="Excluir">🗑</button></td></tr>').join('')+'</tbody></table>':'<div class="vazio">Nenhuma fertilização/calagem neste lote.</div>';
+    g('#chb').querySelectorAll('[data-cx]').forEach(b=>b.onclick=()=>excluirCalagem(get('calcario',b.dataset.cx),pinta))};
+  ['#chd','#cha'].forEach(id=>g(id).onchange=pinta);
+  g('#chx').onclick=()=>{const m=[...g('#chb').querySelectorAll('[data-cm]:checked')].map(i=>i.dataset.cm);const S=m.length?L.filter(r=>m.includes(String(r._id))):L;if(!S.length)return aviso('Não há lançamentos.',true);
+    baixarXlsx('Calagens - '+nomeT(l.fk_tanque)+' '+nomeArqData(hoje()),'Calagens',[['Lote','Produto','Quantidade','Unidade','Data','Responsável','Observações'],...S.map(r=>[nomeL(r.fk_lote),nomeE(r.fk_estoque),+r.quantidade||0,unE(get('estoque',r.fk_estoque)),dXls(r.data),nomeU(r.fk_responsavel)||respMort(r),r.observacoes||''])])};pinta()}
+/* ---------- por período (histórico completo / somatório) ---------- */
+function calagemPorPeriodo(){
+  const lotes=all('lote').filter(l=>!l.excluido).sort((a,b)=>String(a.nome_lote).localeCompare(String(b.nome_lote),'pt',{numeric:true})).map(l=>({v:l._id,t:l.nome_lote+' ('+nomeT(l.fk_tanque)+')'}));
+  const j=janela('Fertilização/Calagem por período','<div class="form"><div class="f s2"><label>De:</label><input type="date" id="cpd" value="'+somaDias(hoje(),-1)+'"></div><div class="f s2"><label>Até:</label><input type="date" id="cpa" value="'+hoje()+'"></div><div class="f s2"><label>Tanque</label>'+selHtml('cpt',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),'','Tanque')+'</div><div class="f s2"><label>Lote</label>'+selHtml('cpl',lotes,'','Lote')+'</div><div class="f s2"><label>Estoque</label>'+selHtml('cpe',opEst(estCal),'','Estoque')+'</div><div class="f s2"><label>Visualização</label>'+selHtml('cpv',[{v:'h',t:'Histórico completo'},{v:'s',t:'Somatório'}],'h')+'</div></div><div style="margin:6px 0"><button class="btn xls" id="cpx">'+IC.xls+'Excel</button></div><div class="tw" id="cpb" style="max-height:58vh;overflow:auto"></div>',{larga:1});
+  const g=id=>j.el.querySelector(id);let L=[];
+  const pinta=()=>{const de=g('#cpd').value,ate=g('#cpa').value,t=g('#cpt').value,lo=g('#cpl').value,es=g('#cpe').value,v=g('#cpv').value;g('#cpx').hidden=v==='s';
+    L=all('calcario').filter(r=>!r.excluido&&(!de||d10(r.data)>=de)&&(!ate||d10(r.data)<=ate)&&(!t||String(r.fk_tanque)===t)&&(!lo||String(r.fk_lote)===lo)&&(!es||String(r.fk_estoque)===es)).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)));
+    if(!L.length){g('#cpb').innerHTML='<div class="vazio">Não há fertilizações/calagens nesse período</div>';return}
+    if(v==='s'){const m=new Map();L.forEach(r=>{const k=String(r.fk_estoque);const o=m.get(k)||{q:0,v:0};o.q+=+r.quantidade||0;o.v+=+r.valor_total||0;m.set(k,o)});
+      g('#cpb').innerHTML='<table class="t"><thead><tr><th>Produto</th><th class="n">Total no período</th><th class="n">Total no período (R$)</th></tr></thead><tbody>'+[...m].sort((a,b)=>nomeE(a[0]).localeCompare(nomeE(b[0]))).map(([k,o])=>'<tr><td>'+esc(nomeE(k))+'</td><td class="n">'+nf(o.q,2)+' '+unE(get('estoque',k))+'</td><td class="n">'+rs(o.v)+'</td></tr>').join('')+'</tbody></table>';return}
+    g('#cpb').innerHTML='<table class="t"><thead><tr><th>Produto</th><th class="n">Quantidade</th><th>Tanque</th><th>Lote</th><th>Data</th><th>Responsável</th></tr></thead><tbody>'+L.map(r=>'<tr><td>'+esc(nomeE(r.fk_estoque))+'</td><td class="n">'+nf(r.quantidade,2)+' '+unE(get('estoque',r.fk_estoque))+'</td><td>'+esc(nomeT(r.fk_tanque))+'</td><td>'+esc(nomeL(r.fk_lote))+'</td><td>'+dd2(r.data)+'</td><td>'+esc(nomeU(r.fk_responsavel)||respMort(r)||'')+'</td></tr>').join('')+'</tbody></table>'};
+  ['#cpd','#cpa','#cpt','#cpl','#cpe','#cpv'].forEach(id=>g(id).onchange=pinta);
+  g('#cpx').onclick=()=>{if(!L.length)return aviso('Não há lançamentos no período.',true);baixarXlsx('Calagens por período ('+nomeArqData(g('#cpd').value)+' até '+nomeArqData(g('#cpa').value)+')','Calagens',[['Produto','Quantidade','Unidade','Tanque','Lote','Data','Responsável'],...L.map(r=>[nomeE(r.fk_estoque),+r.quantidade||0,unE(get('estoque',r.fk_estoque)),nomeT(r.fk_tanque),nomeL(r.fk_lote),dXls(r.data),nomeU(r.fk_responsavel)||respMort(r)])])};pinta()}
+function lancarCalagem(){calagemModo('express')}
 /* =================== Análise de água (igual ao Meu Pescado) =================== */
 /* [campo, rótulo, unidade, chave da faixa em parametrosanaliseagua] */
 const PAR_AGUA=[['oxigenio','Oxigênio','mg/L','oxigenio'],['temperatura','Temperatura','°C','temperatura'],['salinidade','Salinidade','ppt','salinidade'],['dureza','Dureza','mg/L','dureza'],['ph','pH','','ph'],['amonia','Amônia','mg/L','amonia'],['amonia_toxica','Amônia tóxica','mg/L','amonia_toxica'],['alcalinidade','Alcalinidade','mg/L','alcalinidade'],['nitrato','Nitrato','mg/L','nitrato'],['nitrito','Nitrito','mg/L','nitrito'],['cloro','Cloro','mg/L','cloro'],['condutividade','Condutividade','µS/cm','condutividade'],['gas_carbonico','Gás carbônico','mg/L','gas_carbonico'],['gas_sulfidrico','Gás sulfídrico','mg/L','gas_sulfidrico'],['magnesio','Magnésio','mg/L','magnesio'],['calcio','Cálcio','mg/L','calcio'],['potassio','Potássio','mg/L','potassio'],['ferro','Ferro','mg/L','ferro'],['sodio','Sódio','mg/L','sodio'],['saturacao','Saturação','%','saturacao'],['silicato','Silicato','mg/L','silicato'],['solidos_suspensos','Sólidos susp. totais','mg/L','solidos_suspensos'],['transparencia_agua','Transparência','cm','transparencia']];
