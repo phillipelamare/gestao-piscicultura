@@ -393,6 +393,7 @@ async function salvar(t,o){
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
   DB.m[t].set(String(o._id),o);
   if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila()}
+  try{window.FJK_RASCUNHO&&FJK_RASCUNHO.limpar()}catch(e){} /* salvou: apaga o rascunho do que estava sendo digitado */
   return o;
 }
 async function excluir(t,id){const o=get(t,id);if(!o)return;o.excluido=true;await salvar(t,o)}
@@ -2539,5 +2540,6 @@ async function sair(){
 exigirLogin().then(carregar).then(()=>{if(!usuario())pedirUsuario(iniciar);else iniciar()});
 }
 </script>
+<script src="rascunho.js"></script>
 </body>
 </html>

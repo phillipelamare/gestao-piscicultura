@@ -87,6 +87,10 @@ App da venda direta do peixe (despesca na fazenda com bruto/tara, vendas com pes
 - **Número das vendas:** rodar uma vez `supabase/venda_direta.sql` (cria a sequência `vd_titulo_seq`).
 - **Alterar o app:** mexer em `venda-direta/fontes/`, rodar `python3 venda-direta/fontes/build.py` e testar. Ao publicar, aumentar a versão em `VERSAO` (fontes/js1_nucleo.js), `venda-direta/versao.json` e `CACHE` em `venda-direta/sw.js`.
 
+## Rascunho automático (`rascunho.js`)
+
+Em todo o sistema (gestão e venda direta), o que é digitado em telas e janelas fica guardado no aparelho enquanto se digita. Se a janela fechar sem salvar, a página recarregar, a internet cair ou o celular desligar, ao abrir de novo a mesma tela ou janela os campos voltam preenchidos com o aviso **📝 Rascunho recuperado** (botão **Descartar** para limpar). O rascunho é apagado sozinho quando o lançamento é salvo. Campos de filtro, busca e senha não entram no rascunho. Rascunhos com mais de 30 dias são apagados.
+
 ## Próxima etapa
 
 Integrar com o app **Piscicultura** comercial (retirada da água, venda ao atravessador e ao consumidor final, controle de vendas cliente a cliente).
