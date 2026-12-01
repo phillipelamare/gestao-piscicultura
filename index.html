@@ -483,7 +483,7 @@ const NAV={pilha:[],ir(t,fn,e){this.pilha.push({t,fn,e});this.re();scrollTo(0,0)
  re(){fecharLista();const p=this.pilha,b=$('#barra'),cur=p[p.length-1];
   b.hidden=p.length<2;$('#volta').classList.toggle('on',p.length>1);
   if(p.length>1){const cam=p.slice(1);$('#cam').innerHTML='≡ '+(cur.e?'<span>'+cur.e+'</span>':'')+cam.map((x,i)=>i<cam.length-1?'<span class="c0">'+esc(x.t)+' ›</span>':'<span>'+esc(x.t)+'</span>').join(' ')}
-  const tl=$('#tela');tl.innerHTML='';cur.fn(tl);try{marcarRail()}catch(e){}}};
+  const tl=$('#tela');tl.innerHTML='';const vd=$('#vdWrap');if(vd)vd.hidden=true;cur.fn(tl);try{marcarRail()}catch(e){}}};
 $('#barra').onclick=()=>NAV.voltar();$('#volta').onclick=()=>NAV.voltar();$('#atu').onclick=()=>location.reload();
 
 
@@ -687,6 +687,7 @@ const MENU_LAT=[
  {t:'Comercial',e:'💰',fn:()=>telaComercial,sub:[['Lotes vendidos','🧾',()=>telaVendidos],['Fluxo de caixa','💵',()=>telaFluxo],['Contas bancárias','🏦',()=>telaContas],['Recibos','📄',()=>telaRecibos],['Notas fiscais (NF-e)','🧾',()=>telaNotas]]},
  {t:'Relatórios',e:'📈',fn:()=>telaRelatorios,sub:[['DRE','🏛️',()=>telaDRE],['Custos de produção','📊',()=>telaCustosProd],['Custos por lote','🐟',()=>telaCustosLote],['Biometria por tanque','⚖️',()=>telaBiometriaTanque]]},
  {t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
+ {t:'Venda direta',e:'🛒',fn:()=>telaVendaDireta},
  {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1,sub:[['Parceiros','🤝',()=>telaParceiros],['Colaboradores','👥',()=>telaColab],['Tanques e linhas','🌊',()=>telaTanques],['Produtos do estoque','📦',()=>telaEstoque],['Parâmetros da água','💧',()=>telaParametros],['Configurações','⚙️',()=>telaConfig]]}];
 function irMenu(g,s){
   const go=()=>{NAV.pilha=NAV.pilha.slice(0,1);
@@ -889,7 +890,7 @@ const tg=(v,m)=>'<span class="tag '+(m[v]||'t-cz')+'">'+esc(v??'—')+'</span>';
 const MODULOS=[
    {t:'Manejos',e:'📋',fn:()=>telaManejos},{t:'Lotes',e:'🐟',fn:()=>telaLotesMenu},{t:'Tanques',e:'🌊',fn:()=>telaTanques},
    {t:'Estoque',e:'📦',fn:()=>telaEstoque},{t:'Comercial',e:'💰',fn:()=>telaComercial},{t:'Relatórios',e:'📈',fn:()=>telaRelatorios},{t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
-   {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
+   {t:'Venda direta',e:'🛒',fn:()=>telaVendaDireta},{t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
 const PAINEL=Object.assign({vis:'lista',modo:'pov'},ls.get('gp_painel',{}));
 function telaInicio(el){
   el.innerHTML='<div class="mods">'+MODULOS.map((m,i)=>'<button class="mod" data-i="'+i+'"><span class="em">'+m.e+'</span>'+esc(m.t)+'</button>').join('')+'</div><div id="pn"></div>'+
@@ -2201,6 +2202,19 @@ function telaContas(el){tabela(el,{titulo:'Contas bancárias',acoes:'<button cla
 function editarConta(c){const novo=!c._id;const j=janela(novo?'Nova conta':c.nome_conta,'',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const d=F.dados();if(!d.nome)return aviso('Informe o nome da conta.',true);if(d.padrao==='Sim')for(const o of all('conta_bancaria'))if(o.padrao&&o._id!==c._id){o.padrao=false;await salvar('conta_bancaria',o)}Object.assign(c,{nome_conta:d.nome,banco:d.banco,os_tipo_conta:d.tipo,padrao:d.padrao==='Sim'});if(novo)c.saldo=d.saldo||0;await salvar('conta_bancaria',c);f();NAV.re()}}]});
   const F=formulario(j.el,[{k:'nome',r:'Nome da conta',v:c.nome_conta,s:'s6'},{k:'banco',r:'Banco',v:c.banco,s:'s6'},{k:'tipo',r:'Tipo da conta',t:'sel',o:opT(OP.tipoConta),v:c.os_tipo_conta||'Conta-corrente',s:'s4'},{k:'padrao',r:'Conta padrão',t:'sel',o:opT(['Sim','Não']),v:c.padrao?'Sim':'Não',s:'s4'}].concat(novo?[{k:'saldo',r:'Saldo inicial (R$)',t:'num',s:'s4'}]:[]))}
 
+/* ---------- Venda direta (app de despesca, vendas, resumo do dia e gestão da venda direta) ----------
+   Fica na pasta venda-direta/ e abre aqui dentro. O quadro é criado uma vez e só escondido/mostrado,
+   para não recarregar (nem perder o que está sendo digitado) quando o sistema redesenha a tela.
+   Usa a mesma sessão do Supabase (window.GP_SB); os dados ficam na tabela registros, tipos vd_*. */
+function telaVendaDireta(el){
+  window.GP_SB=DB.sb||null;
+  let w=$('#vdWrap');
+  if(!w){w=document.createElement('div');w.id='vdWrap';w.innerHTML='<iframe id="vdFrame" title="Venda direta" src="venda-direta/index.html" style="width:100%;border:0;display:block;border-radius:10px;background:#fff"></iframe>';$('#quadro').appendChild(w)}
+  w.hidden=false;
+  const aj=()=>{if(w.hidden)return;const f=$('#vdFrame'),t=f.getBoundingClientRect().top;f.style.height=Math.max(520,innerHeight-Math.max(t,0)-8)+'px'};
+  if(!telaVendaDireta.ok){telaVendaDireta.ok=1;addEventListener('resize',aj)}
+  requestAnimationFrame(aj);
+}
 /* ---------- Previsão de despesca ---------- */
 function telaPrevisao(el){
   const cf=get('config','geral')||{};const gmdP=cf.gmd_padrao??3,alvo=cf.biometria_alvo??2500;

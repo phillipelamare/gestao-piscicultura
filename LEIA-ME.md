@@ -78,6 +78,15 @@ Ficam fora da importação só os registros internos do Meu Pescado: logs de uso
 - **Previsão de despesca:** por mês e por tanque, a partir do GMD de cada lote ou de um GMD padrão.
 - **Cadastros (com senha):** parceiros, colaboradores, tanques e linhas, produtos, parâmetros da água e configurações.
 
+## Venda direta (pasta `venda-direta/`)
+
+App da venda direta do peixe (despesca na fazenda com bruto/tara, vendas com pesadas, recebimentos, clientes/extrato, cobrança, despesas, doações, fechamento da despesca, acerto e relatórios). Abre pelo menu **Venda direta** (entre Previsão de despesca e Minha fazenda) e também funciona sozinho em `venda-direta/index.html` (celular, sem internet).
+
+- **Banco:** a mesma tabela `registros` do Supabase, com tipos `vd_*` (ex.: `vd_vendas`, `vd_bags`, `vd_cad`). Por enquanto **não há ligação** com os dados do sistema de gestão (lotes, despescas, comercial).
+- **Login:** usa a sessão do sistema de gestão (mesmo navegador). Sem login, grava só no aparelho e envia depois.
+- **Número das vendas:** rodar uma vez `supabase/venda_direta.sql` (cria a sequência `vd_titulo_seq`).
+- **Alterar o app:** mexer em `venda-direta/fontes/`, rodar `python3 venda-direta/fontes/build.py` e testar. Ao publicar, aumentar a versão em `VERSAO` (fontes/js1_nucleo.js), `venda-direta/versao.json` e `CACHE` em `venda-direta/sw.js`.
+
 ## Próxima etapa
 
 Integrar com o app **Piscicultura** comercial (retirada da água, venda ao atravessador e ao consumidor final, controle de vendas cliente a cliente).
