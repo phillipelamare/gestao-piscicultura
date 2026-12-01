@@ -2603,7 +2603,7 @@ async function gravarDespesca(C){
     if(esv){const resto=pop-C.un;await salvar('mortalidade',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,quantidade:resto,tipo_mortalidade:'Esvaziamento do tanque',observacao:'Restante após despesca de '+df(C.data),sobrev_antes:l.sobrev_estat??1,custo_perdido:(+l.custo_total||0)-custo})}
     Object.assign(l,{populacao_atual:0,biomassa:0,biometria:C.bio,custo_total:0,racao_fca:0,os_status:'Vendido',data_fim_cultivo:C.data});
     const t=get('viveiros',l.fk_tanque);if(t){t.os_status='Livre';t.fk_lote_atual=null;await salvar('viveiros',t)}}
-  else{l.populacao_atual=pop-C.un;l.biometria=C.bio;l.biomassa=l.populacao_atual*C.bio/1000;l.custo_total=(+l.custo_total||0)-custo;l.racao_fca=(+l.racao_fca||0)-rac}
+  else{l.populacao_atual=pop-C.un;l.biometria=C.bio;l.biomassa=l.populacao_atual*C.bio/1000;l.custo_total=(+l.custo_total||0)-custo;l.racao_fca=(+l.racao_fca||0)-rac;if(+l.populacao_inicial>0)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial)}
   await salvar('lote',l);aviso('Despesca lançada: '+nf(C.kg,2)+' kg ('+nf(C.un)+' un).');return lv}
 
 /* ---------- Faturamento do lote despescado (igual ao Meu Pescado) ---------- */
@@ -2635,7 +2635,7 @@ async function gravarFaturamento(lv,C){
   const anx=C.nfArq?await salvarAnexo(C.nfArq,{ref_tipo:'lotevendidos',ref_id:lv._id,descricao:'Nota fiscal da venda'}):null;
   const fcs=[];let pai=null;const n=Math.max(1,C.parc||1);
   for(let i=0;i<n;i++){const v=i<n-1?Math.round(C.total/n*100)/100:Math.round((C.total-Math.round(C.total/n*100)/100*(n-1))*100)/100;const rec=C.st==='Recebido';
-    const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Entrada',os_status:rec?'Recebido':'A receber',os_categoria:'Receitas operacionais',subcategoria:'Pedido',valor:v,descricao:(C.desc||'Venda de peixe - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg)')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:C.comp,data_entrada:C.data,data_cobranca:addMes(C.receb,i),data_pagamento:rec?addMes(C.receb,i):null,os_forma_pagamento:C.forma||null,parcela:n>1?i+1:1,fk_fluxo_principal:pai,numero_nota_fiscal:C.nf||null,anexo_nf:anx,fk_lote:[lv.fk_lote],fk_lote_vendido:[lv._id],fk_conta_bancaria:C.conta,'quantidade/comprador':C.kg});
+    const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Entrada',os_status:rec?'Recebido':'A receber',os_categoria:'Receitas operacionais',subcategoria:'Financeiro',valor:v,descricao:(C.desc||'Venda de peixe - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg)')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:C.comp,data_entrada:C.data,data_cobranca:addMes(C.receb,i),data_pagamento:rec?addMes(C.receb,i):null,os_forma_pagamento:C.forma||null,parcela:n>1?i+1:1,fk_fluxo_principal:pai,numero_nota_fiscal:C.nf||null,anexo_nf:anx,fk_lote:[lv.fk_lote],fk_lote_vendido:[lv._id],fk_conta_bancaria:C.conta,'quantidade/comprador':C.kg});
     if(!pai)pai=fc._id;fcs.push(fc._id);if(rec)await moverConta(fc,1)}
   lv.valor_venda=(+lv.valor_venda||0)+C.total;lv.resultado=lv.valor_venda-(+lv.custo_lote||0);lv.fk_comprador=C.comp;lv.data_venda=C.data;lv.preco_kg=C.pkg;lv.fk_fluxo_caixa=(lv.fk_fluxo_caixa||[]).concat(fcs);lv.numero_nota_fiscal=C.nf||lv.numero_nota_fiscal;if(anx)lv.anexo_nf=anx;lv.descricao_venda=C.desc;
   await salvar('lotevendidos',lv);aviso('Faturamento de '+rs(C.total)+' lançado em '+n+' parcela(s).')}
