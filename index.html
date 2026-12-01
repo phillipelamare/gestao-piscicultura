@@ -1948,7 +1948,25 @@ function lancarTransferencia(){
     fechar();NAV.re();
   }
 }
-function telaDespesca(el){telaManejoBase(el,{titulo:'Despesca',tipo:'lotevendidos',dataK:'data_despesca',periodoDe:somaDias(hoje(),-60),botao:'+ Lançar despesca',novo:()=>lancarDespesca(),filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'ti',t:'Tipo',f:r=>r.os_tipo_despesca},{k:'co',t:'Comprador',f:r=>nomeP(r.fk_comprador)}],
+let DESV='tanques';
+const despLote=l=>all('lotevendidos').filter(v=>!v.excluido&&String(v.fk_lote)===String(l._id)).sort((a,b)=>d10(b.data_despesca||b.data_venda).localeCompare(d10(a.data_despesca||a.data_venda))||String(b['Created Date']||'').localeCompare(String(a['Created Date']||'')));
+const respDesp=v=>{const u=get('user',v.fk_responsavel)||get('user',v['Created By']);return u?u.nome:''};
+function telaDespesca(el){if(DESV==='lanc')return telaDespescaLanc(el);
+  tabela(el,{titulo:'Despesca',acoes:'<button class="btn ok" id="dnv">+ Lançar despesca</button><button class="btn sec" id="dvl">Todos os lançamentos ▶</button>',linhas:()=>povoados(),filtros:[{k:'tq',t:'Escolha o tanque',f:l=>nomeT(l.fk_tanque)}],ord:0,dir:1,
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Última despesca',f:l=>{const u=despLote(l)[0];return u?d10(u.data_despesca||u.data_venda):''},...fDt},{t:'Responsáveis',f:l=>{const u=despLote(l)[0];return u?respDesp(u)||'-':'-'}},
+     {t:'Biomassa',f:l=>{const u=despLote(l)[0];return u?+u.biomassa||0:null},fmt:v=>v==null?'-':nf(v,2)+' kg',n:1,dec:2},{t:'Biometria',f:l=>{const u=despLote(l)[0];return u?+u.biometria||0:null},fmt:v=>v==null?'-':nf(v,2)+' g',n:1,dec:2},
+     {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<span style="white-space:nowrap"><button class="btn pq" data-da="d" data-l="'+esc(l._id)+'">Despesca</button> <button class="btn pq sec" disabled title="Retomar despesca em andamento (no Meu Pescado este botão fica inativo)" style="opacity:.45">⟳</button> <button class="btn pq sec" data-da="h" data-l="'+esc(l._id)+'" title="Histórico de despescas">🕘</button></span>':''}],
+   onLinha:l=>historicoDespesca(l)});
+  el.querySelector('#dnv').onclick=()=>lancarDespesca();el.querySelector('#dvl').onclick=()=>{DESV='lanc';NAV.re()};
+  if(!el.__da){el.__da=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-da]');if(!b)return;e.stopPropagation();const l=get('lote',b.dataset.l);if(!l)return;b.dataset.da==='d'?lancarDespesca(l._id):historicoDespesca(l)},true)}}
+async function historicoDespesca(l){
+  const j=janela('Histórico','<div class="tw" id="dhb" style="max-height:70vh;overflow:auto"><div class="vazio">Buscando…</div></div>',{larga:1});
+  const pinta=async()=>{try{await buscarHistorico('lotevendidos','fk_lote',l._id)}catch(e){}const L=despLote(l);
+    j.el.querySelector('#dhb').innerHTML=L.length?'<table class="t"><thead><tr><th>Tanque/Lote</th><th>Data</th><th class="n">Biomassa retirada</th><th class="n">Pop. retirada</th><th>Responsável</th><th>Observações</th><th>Ações</th></tr></thead><tbody>'+L.map(v=>'<tr><td>'+esc(nomeT(v.fk_tanque||l.fk_tanque)+'/ '+(v.nome_lote||l.nome_lote))+'</td><td>'+df(d10(v.data_despesca||v.data_venda))+'</td><td class="n">'+nf(v.biomassa,2)+' kg</td><td class="n">'+nf(v.populacao)+' un</td><td>'+esc(respDesp(v)||'-')+'</td><td>'+esc(v.observacoes||'-')+'</td><td style="white-space:nowrap">'+(!(+v.valor_venda>0)?'<button class="btn pq ok" data-df="'+esc(v._id)+'" title="Adicionar faturamento">💰 Faturar</button> ':'')+'<button class="btn pq er" data-dx="'+esc(v._id)+'" title="Excluir despesca">🗑</button></td></tr>').join('')+'</tbody></table>':'<div class="vazio">Nenhuma despesca neste lote.</div>';
+    j.el.querySelectorAll('[data-df]').forEach(b=>b.onclick=()=>{j.fechar();faturarDespesca(get('lotevendidos',b.dataset.df))});
+    j.el.querySelectorAll('[data-dx]').forEach(b=>b.onclick=()=>{const v=get('lotevendidos',b.dataset.dx);confirmar('Excluir a despesca de <b>'+df(d10(v.data_despesca))+'</b> ('+nf(v.biomassa,2)+' kg)? O lote volta a ter essa população e biomassa, e o faturamento ligado a ela é excluído.',async()=>{await desfazer('lotevendidos',v);aviso('Despesca excluída.');pinta();NAV.re()})})};
+  pinta()}
+function telaDespescaLanc(el){telaManejoBase(el,{titulo:'Despesca · lançamentos',tipo:'lotevendidos',dataK:'data_despesca',periodoDe:somaDias(hoje(),-60),botao:'+ Lançar despesca',novo:()=>lancarDespesca(),extra:'<button class="btn sec" id="dvt">◀ Por tanque</button>',aoMontar:el=>{el.querySelector('#dvt').onclick=()=>{DESV='tanques';NAV.re()}},filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'ti',t:'Tipo',f:r=>r.os_tipo_despesca},{k:'co',t:'Comprador',f:r=>nomeP(r.fk_comprador)}],
   colunas:[{t:'Data',f:r=>d10(r.data_despesca),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>r.nome_lote||nomeL(r.fk_lote)},{t:'Tipo',f:r=>r.os_tipo_despesca,n:1},{t:'Biomassa (kg)',f:r=>+r.biomassa||0,...fN(1),tot:1},{t:'População (un)',f:r=>+r.populacao||0,...fN(),tot:1},{t:'Biometria (g)',f:r=>r.biometria,...fN(0)},{t:'Comprador',f:r=>nomeP(r.fk_comprador)}]})}
 /* =================== anexos (nota fiscal, fotos) =================== */
 /* gravados à parte (tipo 'anexo'), buscados só quando abertos, para não pesar o carregamento */
