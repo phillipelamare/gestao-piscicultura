@@ -1496,7 +1496,7 @@ async function pdfControleRacao(){try{
   const y=doc.lastAutoTable.finalY+10;doc.setFontSize(7);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
   await compartilhar(doc.output('blob'),'Controle de ração - '+CFG.FAZENDA+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}
 function telaNutricao(el){
-  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,extra:'<button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button>',aoMontar:el=>{el.querySelector('#npp').onclick=nutricaoPorPeriodo;el.querySelector('#nhi').onclick=()=>historicoNutricao();el.querySelector('#ncr').onclick=pdfControleRacao},
+  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,extra:'<button class="btn" id="nxp">Nutrição express</button><button class="btn" id="nmi">Nutrição mistura</button><button class="btn" id="npr">Nutrição proporcional</button><button class="btn" id="nig">Nutrição por igual</button><button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button>',aoMontar:el=>{el.querySelector('#nxp').onclick=()=>nutricaoModo('express');el.querySelector('#nmi').onclick=nutricaoMistura;el.querySelector('#npr').onclick=()=>nutricaoModo('proporcional');el.querySelector('#nig').onclick=()=>nutricaoModo('igual');el.querySelector('#npp').onclick=nutricaoPorPeriodo;el.querySelector('#nhi').onclick=()=>historicoNutricao();el.querySelector('#ncr').onclick=pdfControleRacao},
    filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'lo',t:'Lote',f:r=>nomeL(r.fk_lote)},{k:'pr',t:'Produto',f:r=>nomeE(r.fk_estoque)}],
    colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Produto',f:r=>nomeE(r.fk_estoque)},{t:'Quantidade (kg)',f:r=>+r.quantidade||0,...fN(1),tot:1},{t:'Valor',f:r=>+r.valor_total||0,...fR,tot:1},{t:'Responsável',f:r=>nomeU(r.fk_responsavel)}]});
   if(!SIM)el.querySelector('.acoes').insertAdjacentHTML('beforeend','<button class="btn sec" id="hist">Buscar período anterior</button>'),el.querySelector('#hist').onclick=async()=>{const de=el.querySelector('#pde').value,ate=el.querySelector('#pat').value;aviso('Buscando lançamentos…');const r=await buscarHistorico('nutri__o',null,null,de,ate);aviso(nf(r.length)+' lançamentos carregados.');NAV.re()};
@@ -1526,6 +1526,80 @@ function lancarNutricao(){
     if(soma>(+e.quantidade_total||0))confirmar('O estoque de <b>'+esc(e.nome_estoque)+'</b> tem '+nf(e.quantidade_total,1)+' kg e o lançamento soma '+nf(soma,1)+' kg. Deseja lançar mesmo assim? O estoque ficará negativo.',exec,{sim:'Lançar',cls:''});else exec();
   }
 }
+/* ---------- Nutrição express / proporcional / por igual / mistura (igual ao Meu Pescado) ---------- */
+const estNutri=e=>e.os_tipo_estoque==='Ração'||e.os_tipo_estoque==='Nutrição (sem FCA)';
+const meuUsuario=()=>(all('user').find(u=>u.email===usuario()||u.nome===usuario())||{})._id||'';
+async function gravarNutricao(C,itens){
+  /* itens: [{l,e,q}] — agrupa a baixa de estoque por produto */
+  const porE=new Map();itens.forEach(x=>{if(!porE.has(x.e._id))porE.set(x.e._id,{e:x.e,q:0});porE.get(x.e._id).q+=x.q});
+  for(const x of itens){const vm=+x.e.valor_medio||0,v=x.q*vm;
+    await salvar('nutri__o',{data:C.data,hora:C.hora||null,fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,fk_estoque:x.e._id,quantidade:x.q,valor_total:v,fk_responsavel:C.resp||usuario(),observacoes:C.obs||null,os_tipo_nutricao:C.tipo,nome_mistura:C.mist||null});
+    x.l.racao_fca=(+x.l.racao_fca||0)+(x.e.os_tipo_estoque==='Ração'?x.q:0);x.l.custo_total=(+x.l.custo_total||0)+v;await salvar('lote',x.l)}
+  for(const {e,q} of porE.values()){const vm=+e.valor_medio||0;e.quantidade_total=(+e.quantidade_total||0)-q;await salvar('estoque',e);
+    await salvar('controleestoque',{data:C.data,fk_estoque:e._id,os_tipo_controle:'Nutrição',quantidade_utilizada:q,valor_unitario:vm,valor_total:q*vm,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),observacao:'Nutrição '+C.tipo.toLowerCase()+(C.mist?' – '+C.mist:'')})}
+  aviso('Nutrição lançada: '+new Set(itens.map(x=>x.l._id)).size+' tanque(s), '+nf(itens.reduce((a,x)=>a+x.q,0),2)+' kg.');NAV.re()}
+const passoDadosNutri=(titulo)=>({titulo,html:C=>'<div class="form"><div class="f s12"><label>Responsável*</label>'+selHtml('nr',opUsuarios(),C.resp,'Insira o Responsável')+'</div><div class="f s8"><label>Data da realização*</label><input type="date" id="nd" value="'+C.data+'"></div><div class="f s4"><label>Hora</label><input type="time" id="nh" value="'+(C.hora||'')+'"></div><div class="f s12"><label>Observações</label><textarea id="no">'+esc(C.obs)+'</textarea></div></div>',prox:'Próximo passo',
+  ok:(b,C)=>{C.resp=b.querySelector('#nr').value;C.data=b.querySelector('#nd').value;C.hora=b.querySelector('#nh').value;C.obs=b.querySelector('#no').value;if(!C.resp)return 'Insira o responsável.';return C.data?true:'Informe a data da realização.'}});
+const passoTanquesNutri=(titulo)=>({titulo,html:()=>'<div id="nst"></div>',init:(b,C)=>{C._S=seletorTanques(b.querySelector('#nst'),{sel:C.ids})},prox:'Próximo passo',
+  ok:(b,C)=>{C.ids=C._S.get();return C.ids.length?true:'Selecione ao menos um tanque.'}});
+const lotesSel=C=>C.ids.map(id=>get('lote',id)).filter(Boolean).sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));
+const passoConfNutri=(titulo)=>({titulo:'Confirmar nutrição',html:C=>{const it=C.itens();const tot=it.reduce((a,x)=>a+x.q,0);
+   return '<p>'+titulo+' · <b>'+df(C.data)+(C.hora?' '+C.hora:'')+'</b> · Responsável: <b>'+esc((get('user',C.resp)||{}).nome||'-')+'</b>'+(C.mist?' · Mistura: <b>'+esc(C.mist)+'</b>':'')+'</p><div class="tw"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th>Produto</th><th class="n">Quantidade (kg)</th></tr></thead><tbody>'+it.map(x=>'<tr><td>'+esc(nomeT(x.l.fk_tanque))+'</td><td>'+esc(x.l.nome_lote)+'</td><td>'+esc(x.e.nome_estoque)+'</td><td class="n">'+nf(x.q,2)+'</td></tr>').join('')+'</tbody><tfoot><tr class="tot"><td colspan="3">Total</td><td class="n">'+nf(tot,2)+'</td></tr></tfoot></table></div>'+
+   [...new Set(it.map(x=>x.e))].map(e=>{const q=it.filter(x=>x.e===e).reduce((a,x)=>a+x.q,0);const ap=(+e.quantidade_total||0)-q;return '<p class="'+(ap<0?'msg':'')+'"><b>'+esc(e.nome_estoque)+'</b> — Em estoque: '+nf(e.quantidade_total,4)+' kg · Após: '+nf(ap,4)+' kg'+(ap<0?' (estoque ficará negativo)':'')+'</p>'}).join('')+
+   (C.obs?'<p>Observações: '+esc(C.obs)+'</p>':'')+'<label class="rd"><input type="checkbox" id="nk"> Tenho certeza de que os dados acima estão corretos</label>'},
+  prox:'Confirmar',ok:async(b,C)=>{if(!b.querySelector('#nk').checked)return 'Marque a confirmação.';const it=C.itens();if(!it.length)return 'Nenhuma quantidade informada.';await gravarNutricao(C,it);gUlt('nutri',{est:C.est});return true}});
+function nutricaoModo(modo){
+  const TIT={express:'Nutrição express',proporcional:'Nutrição proporcional',igual:'Nutrição por igual'}[modo];
+  const U=ult('nutri',{});const C={tipo:TIT.replace('Nutrição ','').replace(/^./,c=>c.toUpperCase()),resp:meuUsuario(),data:hoje(),hora:'',obs:'',ids:[],est:U.est||'',q:{},total:null,porTq:null};
+  C.itens=()=>{const e=get('estoque',C.est);if(!e)return[];return lotesSel(C).map(l=>({l,e,q:modo==='igual'?(+C.porTq||0):(+C.q[l._id]||0)})).filter(x=>x.q>0)};
+  const estoqueTxt=(e,soma)=>e?'<div class="dsp3">'+kv('Em estoque',nf(e.quantidade_total,4)+' kg')+kv('Após',nf((+e.quantidade_total||0)-soma,4)+' kg')+'</div>':'';
+  const passoProduto={titulo:TIT,html:C=>{const L=lotesSel(C);const e=get('estoque',C.est);
+     let h='<div class="f"><label>'+(modo==='express'?'Item do estoque (kg)':'Produto do estoque (kg)')+'*</label>'+selHtml('ne',opEst(estNutri),C.est,'Escolha o produto')+'</div>';
+     if(!e)return h+'<p class="msg">Selecione um estoque para distribuir as quantidades entre os tanques.</p>';
+     if(modo==='igual')h+='<div class="f"><label>Quantidade por tanque (kg)*</label><input id="nqi" inputmode="decimal" value="'+(C.porTq!=null?nf(C.porTq,2):'')+'"></div><p><small>'+L.length+' tanque(s): '+L.map(l=>esc(nomeT(l.fk_tanque))).join(', ')+'</small></p><p>Total: <b id="ntt">0</b> kg</p>';
+     else{if(modo==='proporcional')h+='<div class="f"><label>Quantidade total (kg)*</label><input id="nqt" inputmode="decimal" value="'+(C.total!=null?nf(C.total,2):'')+'"></div>';
+       h+='<h4>Nutrição por recipiente</h4><div class="form">'+L.map(l=>'<div class="f s4"><label>'+esc(nomeT(l.fk_tanque))+' (kg)</label><input data-l="'+esc(l._id)+'" inputmode="decimal" value="'+(C.q[l._id]!=null?nf(C.q[l._id],2):'')+'">'+(modo==='proporcional'?'<small>Biomassa: '+nf(l.biomassa,2)+' kg</small>':'')+'</div>').join('')+'</div>'+(modo==='proporcional'?'<p>Quantidade restante (kg): <b id="nrs">0</b></p>':'')+'<p>Total: <b id="ntt">0</b> kg</p>'}
+     return h+'<div id="nes"></div>'},
+   init:(b,C)=>{const L=lotesSel(C);const sel=b.querySelector('#ne');sel.onchange=()=>{C.est=sel.value;C._re()};const e=get('estoque',C.est);if(!e)return;
+     const ins=[...b.querySelectorAll('input[data-l]')];
+     const at=()=>{let soma;if(modo==='igual'){C.porTq=num(b.querySelector('#nqi').value);soma=C.porTq*L.length}else{ins.forEach(i=>C.q[i.dataset.l]=num(i.value));soma=ins.reduce((a,i)=>a+num(i.value),0)}
+       b.querySelector('#ntt').textContent=nf(soma,2);if(modo==='proporcional')b.querySelector('#nrs').textContent=nf((C.total||0)-soma,2);b.querySelector('#nes').innerHTML=estoqueTxt(e,soma)};
+     if(modo==='igual')b.querySelector('#nqi').oninput=at;else ins.forEach(i=>i.oninput=at);
+     if(modo==='proporcional'){const t=b.querySelector('#nqt');t.oninput=()=>{C.total=num(t.value);const sb=L.reduce((a,l)=>a+(+l.biomassa||0),0);
+       ins.forEach(i=>{const l=get('lote',i.dataset.l);i.value=sb>0?nf(C.total*(+l.biomassa||0)/sb,2):nf(C.total/L.length,2)});at()}}
+     at()},
+   prox:'Próximo passo',ok:b=>{if(!get('estoque',C.est))return 'Escolha o produto do estoque.';if(modo==='proporcional'&&!(C.total>0))return 'Informe a quantidade total.';
+     if(modo==='proporcional'&&Math.abs(C.total-C.itens().reduce((a,x)=>a+x.q,0))>0.01)return 'A soma dos tanques difere da quantidade total. Ajuste até a quantidade restante ficar zero.';
+     return C.itens().length?true:'Informe a quantidade de ao menos um tanque.'}};
+  const j=assistente(TIT,[passoDadosNutri(TIT),passoTanquesNutri(TIT),passoProduto,passoConfNutri(TIT)],C);C._re=()=>j.render()}
+/* Misturas: cadastro (até 4 produtos) e lançamento */
+const MIST=()=>{const c=get('config','misturas');return c&&Array.isArray(c.lista)?c.lista:[]};
+async function salvarMisturas(lista){const c=get('config','misturas')||{_id:'misturas'};c.lista=lista;await salvar('config',c)}
+function editarMistura(m,depois){
+  m=m||{id:'m'+Date.now(),nome:'',produtos:[]};const op=opEst(estNutri);
+  const j=janela(m.nome?'Editar mistura':'Nova mistura','<div class="form"><div class="f s12"><label>Nome da mistura*</label><input id="mn" value="'+esc(m.nome)+'"></div>'+[0,1,2,3].map(k=>'<div class="f s12"><label>Produto '+(k+1)+(k?'':'*')+'</label>'+selHtml('mp'+k,op,m.produtos[k]||'','—')+'</div>').join('')+'</div>',
+   {botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const nome=j.el.querySelector('#mn').value.trim();const pr=[0,1,2,3].map(k=>j.el.querySelector('#mp'+k).value).filter(Boolean);
+     if(!nome)return aviso('Informe o nome da mistura.',true);if(!pr.length)return aviso('Escolha ao menos um produto.',true);
+     const L=MIST().filter(x=>x.id!==m.id);if(L.some(x=>x.nome.toLowerCase()===nome.toLowerCase()))return aviso('Já existe uma mistura com esse nome.',true);
+     m.nome=nome;m.produtos=pr;L.push(m);await salvarMisturas(L);f();aviso('Mistura salva.');depois&&depois(m)}}]})}
+function nutricaoMistura(){
+  const C={tipo:'Mistura',resp:meuUsuario(),data:hoje(),hora:'',obs:'',ids:[],mid:'',mist:'',q:{}};
+  C.itens=()=>{const m=MIST().find(x=>x.id===C.mid);if(!m)return[];const out=[];m.produtos.forEach((pid,k)=>{const e=get('estoque',pid),q=+C.q[k]||0;if(e&&q>0)lotesSel(C).forEach(l=>out.push({l,e,q}))});return out};
+  const j=assistente('Nutrição mistura',[passoTanquesNutri('Nutrição - Passo 1'),
+   {titulo:'Nutrição - Passo 2',html:C=>{const m=MIST().find(x=>x.id===C.mid);const L=lotesSel(C);
+     return '<div class="form"><div class="f s12"><label>Responsável*</label>'+selHtml('nr',opUsuarios(),C.resp,'Responsável')+'</div><div class="f s8"><label>Data de realização*</label><input type="date" id="nd" value="'+C.data+'"></div><div class="f s4"><label>Hora</label><input type="time" id="nh" value="'+(C.hora||'12:00')+'"></div>'+
+       '<div class="f s12"><label>Nome da mistura*</label><div style="display:flex;gap:6px">'+selHtml('nm',MIST().map(x=>({v:x.id,t:x.nome})),C.mid,'Escolha o nome da mistura')+'<button type="button" class="btn sec" id="nmn">+ Nova</button>'+(m?'<button type="button" class="btn sec" id="nme">Editar</button>':'')+'</div></div>'+
+       '<div class="f s12"><label>Observações</label><textarea id="no">'+esc(C.obs)+'</textarea></div>'+
+       (m?m.produtos.map((pid,k)=>{const e=get('estoque',pid);return '<div class="f s12"><label>Produto '+(k+1)+': <b>'+esc(e?e.nome_estoque:'(produto excluído)')+'</b>'+(e?' <small>· em estoque '+nf(e.quantidade_total,2)+' kg</small>':'')+'</label><input data-k="'+k+'" inputmode="decimal" placeholder="Quantidade por tanque" value="'+(C.q[k]!=null?nf(C.q[k],2):'')+'"><small>Total: <span data-t="'+k+'">0</span> kg ('+L.length+' tanque(s))</small></div>'}).join(''):'<p class="msg">'+(MIST().length?'Escolha a mistura para informar a quantidade por tanque de cada produto.':'Nenhuma mistura cadastrada. Clique em "+ Nova" para cadastrar.')+'</p>')+'</div>'},
+    init:(b,C)=>{const L=lotesSel(C);const lê=()=>{C.resp=b.querySelector('#nr').value;C.data=b.querySelector('#nd').value;C.hora=b.querySelector('#nh').value;C.obs=b.querySelector('#no').value};
+      b.querySelector('#nm').onchange=e=>{lê();C.mid=e.target.value;C.q={};C._re()};
+      b.querySelector('#nmn').onclick=()=>{lê();editarMistura(null,m=>{C.mid=m.id;C.q={};C._re()})};
+      const ed=b.querySelector('#nme');if(ed)ed.onclick=()=>{lê();editarMistura(JSON.parse(JSON.stringify(MIST().find(x=>x.id===C.mid))),()=>{C.q={};C._re()})};
+      b.querySelectorAll('input[data-k]').forEach(i=>{const f=()=>{C.q[i.dataset.k]=num(i.value);b.querySelector('[data-t="'+i.dataset.k+'"]').textContent=nf(C.q[i.dataset.k]*L.length,2)};i.oninput=f;f()})},
+    prox:'Cadastrar',ok:b=>{C.resp=b.querySelector('#nr').value;C.data=b.querySelector('#nd').value;C.hora=b.querySelector('#nh').value;C.obs=b.querySelector('#no').value;
+      const m=MIST().find(x=>x.id===C.mid);if(!C.resp)return 'Informe o responsável.';if(!C.data)return 'Informe a data de realização.';if(!m)return 'Escolha o nome da mistura.';C.mist=m.nome;
+      return C.itens().length?true:'Informe a quantidade por tanque de ao menos um produto.'}},
+   passoConfNutri('Nutrição mistura')],C);C._re=()=>j.render()}
 function telaBiometria(el){telaManejoBase(el,{titulo:'Biometria',tipo:'pesagem',botao:'+ Lançar biometria',extra:'<button class="btn sec" id="bxp">Biometria express</button><button class="btn sec" id="big">Biometria por igual</button>',aoMontar:el=>{el.querySelector('#bxp').onclick=biometriaExpress;el.querySelector('#big').onclick=biometriaPorIgual},novo:()=>lancarBiometria(),
   colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Dias de cultivo',f:r=>r.dias_cultivo,...fN()},{t:'Biometria (g)',f:r=>+r.biometria||0,...fN(1)},{t:'GMD (g/dia)',f:r=>r.gmd,...fN(2)},{t:'População',f:r=>+r.populacao_atual||0,...fN(),tot:1},{t:'Biomassa (kg)',f:r=>+r.biomassa||0,...fN(1),tot:1},{t:'FCA',f:r=>r.fca,...fN(2)},{t:'Sobrev. est.',f:r=>r.sobrev_estat,fmt:v=>pc(v),n:1,p:v=>pc(v)},{t:'Custo/kg',f:r=>r.custo_kg,...fR},{t:'Foto',f:r=>r.foto||'',fmt:v=>icAnexo(v,'📷'),n:1}]})}
 function lancarBiometria(loteId){
