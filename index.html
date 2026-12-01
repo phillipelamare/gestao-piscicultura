@@ -1436,7 +1436,7 @@ function opcoesRegistro(tipo,r,titulo){
 }
 async function desfazer(tipo,r){
   const l=get('lote',r.fk_lote);
-  if(tipo==='nutri__o'||tipo==='calcario'){const e=get('estoque',r.fk_estoque);if(e){e.quantidade_total=(+e.quantidade_total||0)+(+r.quantidade||0);await salvar('estoque',e)}if(l){if(tipo==='nutri__o')l.racao_fca=Math.max(0,(+l.racao_fca||0)-(+r.quantidade||0));l.custo_total=Math.max(0,(+l.custo_total||0)-(+r.valor_total||0));await salvar('lote',l)}}
+  if(tipo==='nutri__o'||tipo==='calcario'){const e=get('estoque',r.fk_estoque);if(e){e.quantidade_total=(+e.quantidade_total||0)+(+r.quantidade||0);await salvar('estoque',e)}if(l){if(tipo==='nutri__o'&&(!e||e.os_tipo_estoque==='Ração'))l.racao_fca=Math.max(0,(+l.racao_fca||0)-(+r.quantidade||0));l.custo_total=Math.max(0,(+l.custo_total||0)-(+r.valor_total||0));await salvar('lote',l)}}
   if(tipo==='mortalidade'&&l){l.populacao_atual=(+l.populacao_atual||0)+(+r.quantidade||0);l.biomassa=l.populacao_atual*(+l.biometria||0)/1000;if(r.sobrev_antes!=null)l.sobrev_estat=r.sobrev_antes;await salvar('lote',l)}
   if(tipo==='pesagem'&&l&&r.lote_antes){Object.assign(l,r.lote_antes);await salvar('lote',l)}
   if(tipo==='lotevendidos'&&l){
@@ -1495,8 +1495,56 @@ async function pdfControleRacao(){try{
     willDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}},didDrawPage:()=>cab()});
   const y=doc.lastAutoTable.finalY+10;doc.setFontSize(7);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
   await compartilhar(doc.output('blob'),'Controle de ração - '+CFG.FAZENDA+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}
-function telaNutricao(el){
-  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,extra:'<button class="btn" id="nxp">Nutrição express</button><button class="btn" id="nmi">Nutrição mistura</button><button class="btn" id="npr">Nutrição proporcional</button><button class="btn" id="nig">Nutrição por igual</button><button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button>',aoMontar:el=>{el.querySelector('#nxp').onclick=()=>nutricaoModo('express');el.querySelector('#nmi').onclick=nutricaoMistura;el.querySelector('#npr').onclick=()=>nutricaoModo('proporcional');el.querySelector('#nig').onclick=()=>nutricaoModo('igual');el.querySelector('#npp').onclick=nutricaoPorPeriodo;el.querySelector('#nhi').onclick=()=>historicoNutricao();el.querySelector('#ncr').onclick=pdfControleRacao},
+let NUTV='tanques';
+function telaNutricao(el){if(NUTV==='lanc')return telaNutricaoLanc(el);
+  const ult=l=>{const id=String(l._id);let u=null;all('nutri__o').forEach(n=>{if(String(n.fk_lote)!==id)return;if(!u||d10(n.data)+(n.hora||'')+(n['Created Date']||'')>d10(u.data)+(u.hora||'')+(u['Created Date']||''))u=n});return u};
+  const C={};const U=l=>C[l._id]!==undefined?C[l._id]:(C[l._id]=ult(l));
+  tabela(el,{titulo:'Nutrição',acoes:'<button class="btn" id="nxp">Nutrição express</button><button class="btn" id="nmi">Nutrição mistura</button><button class="btn" id="npr">Nutrição proporcional</button><button class="btn" id="nig">Nutrição por igual</button><button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button><button class="btn sec" id="nvl">Todos os lançamentos ▶</button>',
+   linhas:()=>povoados(),filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'lo',t:'Lote',f:l=>l.nome_lote},{k:'pr',t:'Produto',f:l=>{const u=U(l);return u?nomeE(u.fk_estoque):''}}],ord:0,dir:1,
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Última nutrição',f:l=>{const u=U(l);return u?d10(u.data):''},...fDt},{t:'Responsável',f:l=>{const u=U(l);return u?nomeU(u.fk_responsavel):''}},{t:'Produto',f:l=>{const u=U(l);return u?nomeE(u.fk_estoque):''}},
+     {t:'Quantidade (kg)',f:l=>{const u=U(l);return u?+u.quantidade||0:null},...fN(2)},{t:'Ração total acumulada (kg)',f:l=>+l.racao_fca||0,...fN(2),tot:1},
+     {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<span style="white-space:nowrap"><button class="btn pq sec" data-na="h" data-l="'+esc(l._id)+'" title="Ver histórico">📋 Histórico</button> <button class="btn pq sec" data-na="e" data-l="'+esc(l._id)+'" title="Editar lançamentos">✏️ Editar</button> <button class="btn pq er" data-na="x" data-l="'+esc(l._id)+'" title="Excluir a última nutrição">🗑 Excluir</button></span>':''}],
+   onLinha:l=>lancamentosNutricaoLote(l)});
+  const q=id=>el.querySelector(id);
+  q('#nxp').onclick=()=>nutricaoModo('express');q('#nmi').onclick=nutricaoMistura;q('#npr').onclick=()=>nutricaoModo('proporcional');q('#nig').onclick=()=>nutricaoModo('igual');
+  q('#npp').onclick=nutricaoPorPeriodo;q('#nhi').onclick=()=>historicoNutricao();q('#ncr').onclick=pdfControleRacao;q('#nvl').onclick=()=>{NUTV='lanc';NAV.re()};
+  if(!el.__na){el.__na=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-na]');if(!b)return;e.stopPropagation();const l=get('lote',b.dataset.l);if(!l)return;
+    if(b.dataset.na==='h')historicoNutricao(l.fk_tanque);else if(b.dataset.na==='e')lancamentosNutricaoLote(l);
+    else{const u=ult(l);if(!u)return aviso('Este tanque não tem nutrição lançada.',true);excluirNutricao(u)}},true)}
+}
+const nutriImportada=r=>!!(r['Created By']||r.fk_controle_estoque);
+async function lancamentosNutricaoLote(l){
+  const j=janela('Lançamentos de nutrição – '+nomeT(l.fk_tanque)+' · '+l.nome_lote,'<div class="tw" id="lnb" style="max-height:60vh;overflow:auto"><div class="vazio">Buscando…</div></div>');
+  const pinta=async()=>{let L=await buscarNutricao({lote:l._id});L=L.filter(n=>String(n.fk_lote)===String(l._id)&&!n.excluido);
+    j.el.querySelector('#lnb').innerHTML=L.length?'<table class="t"><thead><tr><th>Data</th><th>Produto</th><th class="n">Quantidade (kg)</th><th class="n">Valor</th><th>Responsável</th><th>Tipo</th><th>Observações</th><th>Ações</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+df(d10(n.data))+(n.hora?' '+esc(n.hora):'')+'</td><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+'</td><td class="n">'+rs(n.valor_total)+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td><td>'+esc(nutriImportada(n)?'Meu Pescado':(n.os_tipo_nutricao||'—')+(n.nome_mistura?' · '+n.nome_mistura:''))+'</td><td>'+esc(n.observacoes||'')+'</td><td style="white-space:nowrap"><button class="btn pq sec" data-ed="'+esc(n._id)+'">✏️ Editar</button> <button class="btn pq er" data-ex="'+esc(n._id)+'">🗑 Excluir</button></td></tr>').join('')+'</tbody><tfoot><tr class="tot"><td colspan="2">'+L.length+' lançamento(s)</td><td class="n">'+nf(L.reduce((a,n)=>a+(+n.quantidade||0),0),2)+'</td><td class="n">'+rs(L.reduce((a,n)=>a+(+n.valor_total||0),0))+'</td><td colspan="4"></td></tr></tfoot></table>':'<div class="vazio">Nenhuma nutrição lançada neste lote.</div>';
+    const ach=id=>L.find(n=>String(n._id)===id);
+    j.el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editarNutricao(ach(b.dataset.ed),pinta));
+    j.el.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>excluirNutricao(ach(b.dataset.ex),pinta))};
+  pinta()}
+function bloqueioImportada(r){if(!nutriImportada(r))return false;aviso('Este lançamento veio do Meu Pescado. Enquanto os dois sistemas rodam em paralelo, corrija-o no Meu Pescado e ele será atualizado na próxima importação.',true);return true}
+async function movNutri(e,q,vu,r,obs){/* registra a movimentação de estoque de uma correção (q>0 consome, q<0 devolve) */
+  if(!e||!q)return;e.quantidade_total=(+e.quantidade_total||0)-q;await salvar('estoque',e);
+  await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,os_tipo_controle:'Nutrição',quantidade_utilizada:q,valor_unitario:vu,valor_total:q*vu,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),fk_nutricao:r._id,observacao:obs+' – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
+function excluirNutricao(r,depois){if(!r||bloqueioImportada(r))return;
+  confirmar('Excluir a nutrição de <b>'+df(d10(r.data))+'</b> no tanque <b>'+esc(nomeT(r.fk_tanque))+'</b>: '+nf(r.quantidade,2)+' kg de '+esc(nomeE(r.fk_estoque))+'?<br>A quantidade volta para o estoque e o custo e a ração do lote são ajustados.',async()=>{
+    const e=get('estoque',r.fk_estoque),l=get('lote',r.fk_lote),q=+r.quantidade||0,v=+r.valor_total||0;
+    await movNutri(e,-q,q?v/q:(+(e||{}).valor_medio||0),r,'Estorno de nutrição excluída');
+    if(l){if(e&&e.os_tipo_estoque==='Ração')l.racao_fca=Math.max(0,(+l.racao_fca||0)-q);l.custo_total=Math.max(0,(+l.custo_total||0)-v);await salvar('lote',l)}
+    await excluir('nutri__o',r._id);aviso('Nutrição excluída e estoque ajustado.');depois&&depois();NAV.re()})}
+function editarNutricao(r,depois){if(!r||bloqueioImportada(r))return;
+  const j=janela('Editar nutrição – '+nomeT(r.fk_tanque),'',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:f=>gravar(f)}]});
+  const F=formulario(j.el,[{k:'data',r:'Data',t:'dt',v:d10(r.data),s:'s4'},{k:'hora',r:'Hora',t:'txt',v:r.hora||'',s:'s2'},{k:'resp',r:'Responsável',t:'sel',o:opUsuarios(),v:r.fk_responsavel,s:'s6'},{k:'est',r:'Produto do estoque',t:'sel',o:opEst(e=>estNutri(e)||String(e._id)===String(r.fk_estoque)),v:r.fk_estoque,s:'s8'},{k:'q',r:'Quantidade (kg)',t:'num',d:2,v:r.quantidade,s:'s4'},{k:'obs',r:'Observações',t:'area',v:r.observacoes||'',s:'s12'}]);
+  async function gravar(fechar){const d=F.dados();const eN=get('estoque',d.est),eV=get('estoque',r.fk_estoque),l=get('lote',r.fk_lote);
+    if(!d.data||!eN||!(d.q>0))return aviso('Informe a data, o produto e a quantidade.',true);
+    const qV=+r.quantidade||0,vV=+r.valor_total||0,mesmo=eV&&String(eV._id)===String(eN._id);
+    const vu=mesmo&&qV?vV/qV:(+eN.valor_medio||0),vN=d.q*vu;
+    if(mesmo)await movNutri(eN,d.q-qV,vu,r,'Ajuste de nutrição editada');
+    else{await movNutri(eV,-qV,qV?vV/qV:0,r,'Estorno por troca de produto');await movNutri(eN,d.q,vu,r,'Nutrição editada (novo produto)')}
+    if(l){const rac=e=>e&&e.os_tipo_estoque==='Ração';l.racao_fca=Math.max(0,(+l.racao_fca||0)-(rac(eV)?qV:0)+(rac(eN)?d.q:0));l.custo_total=Math.max(0,(+l.custo_total||0)-vV+vN);await salvar('lote',l)}
+    Object.assign(r,{data:d.data,hora:d.hora||null,fk_responsavel:d.resp||r.fk_responsavel,fk_estoque:eN._id,quantidade:d.q,valor_total:vN,observacoes:d.obs||null});await salvar('nutri__o',r);
+    fechar();aviso('Nutrição alterada e estoque ajustado.');depois&&depois();NAV.re()}}
+function telaNutricaoLanc(el){
+  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,extra:'<button class="btn sec" id="nvt">◀ Por tanque</button><button class="btn" id="nxp">Nutrição express</button><button class="btn" id="nmi">Nutrição mistura</button><button class="btn" id="npr">Nutrição proporcional</button><button class="btn" id="nig">Nutrição por igual</button><button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button>',aoMontar:el=>{el.querySelector('#nvt').onclick=()=>{NUTV='tanques';NAV.re()};el.querySelector('#nxp').onclick=()=>nutricaoModo('express');el.querySelector('#nmi').onclick=nutricaoMistura;el.querySelector('#npr').onclick=()=>nutricaoModo('proporcional');el.querySelector('#nig').onclick=()=>nutricaoModo('igual');el.querySelector('#npp').onclick=nutricaoPorPeriodo;el.querySelector('#nhi').onclick=()=>historicoNutricao();el.querySelector('#ncr').onclick=pdfControleRacao},
    filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'lo',t:'Lote',f:r=>nomeL(r.fk_lote)},{k:'pr',t:'Produto',f:r=>nomeE(r.fk_estoque)}],
    colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Produto',f:r=>nomeE(r.fk_estoque)},{t:'Quantidade (kg)',f:r=>+r.quantidade||0,...fN(1),tot:1},{t:'Valor',f:r=>+r.valor_total||0,...fR,tot:1},{t:'Responsável',f:r=>nomeU(r.fk_responsavel)}]});
   if(!SIM)el.querySelector('.acoes').insertAdjacentHTML('beforeend','<button class="btn sec" id="hist">Buscar período anterior</button>'),el.querySelector('#hist').onclick=async()=>{const de=el.querySelector('#pde').value,ate=el.querySelector('#pat').value;aviso('Buscando lançamentos…');const r=await buscarHistorico('nutri__o',null,null,de,ate);aviso(nf(r.length)+' lançamentos carregados.');NAV.re()};
