@@ -1455,7 +1455,7 @@ async function buscarNutricao(filtro){/* filtro: {de,ate,tanque,lote} — busca 
       if(filtro.de)q=q.gte('dados->>data',filtro.de);if(filtro.ate)q=q.lte('dados->>data',filtro.ate+'T23:59:59');if(filtro.tanque)q=q.eq('dados->>fk_tanque',String(filtro.tanque));if(filtro.lote)q=q.eq('dados->>fk_lote',String(filtro.lote));
       const{data,error}=await q.range(de0,de0+pg-1);if(error){aviso('Não foi possível buscar o histórico completo: '+error.message,true);break}
       data.forEach(r=>DB.m.nutri__o.set(r.id,Object.assign(r.dados,{_id:r.id})));if(data.length<pg)break;de0+=pg}}
-  return all('nutri__o').filter(n=>!n.excluido&&(!filtro.de||d10(n.data)>=filtro.de)&&(!filtro.ate||d10(n.data)<=filtro.ate)&&(!filtro.tanque||String(n.fk_tanque)===String(filtro.tanque))&&(!filtro.lote||String(n.fk_lote)===String(filtro.lote))).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)))}
+  return all('nutri__o').filter(n=>!n.excluido&&(!filtro.de||d10(n.data)>=filtro.de)&&(!filtro.ate||d10(n.data)<=filtro.ate)&&(!filtro.tanque||String(n.fk_tanque)===String(filtro.tanque))&&(!filtro.lote||String(n.fk_lote)===String(filtro.lote))).sort((a,b)=>d10(b.data).localeCompare(d10(a.data))||nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}))}
 const dd2=d=>{const x=df(d10(d));return x.slice(0,6)+x.slice(8)};
 const tanquesAtivos=()=>all('viveiros').filter(t=>!t.excluido).sort((a,b)=>String(a.nome_tanque).localeCompare(String(b.nome_tanque),'pt',{numeric:true}));
 const nomeArqData=d=>dd2(d).replace(/\//g,'_');
