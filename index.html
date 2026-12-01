@@ -557,16 +557,19 @@ function revisarNFe(n){return new Promise(res=>{
    '<div class="ifx"><span>Emissão:</span> <b>'+df(n.emissao)+'</b> · <span>Natureza:</span> <b>'+esc(n.natureza)+'</b> · <span>Total:</span> <b>'+rs(n.total)+'</b>'+(n.frete?' (frete '+rs(n.frete)+')':'')+(n.desconto?' (desconto '+rs(n.desconto)+')':'')+'</div><div class="ifx"><span>Chave:</span> <b style="font-size:11.5px">'+esc(n.chave)+'</b></div>'+
    (forn?'<div class="ifx"><span>Fornecedor:</span> <b>'+esc(forn.nome)+'</b> (já cadastrado)</div>':'<div class="ifx"><span>Fornecedor:</span> <b>novo</b> — será cadastrado com o CNPJ/CPF da nota</div>')+'</div>'+
    (saida?'':'<h3 style="margin:10px 0 4px">Itens</h3><div class="tw"><table class="t"><thead><tr><th>Produto na nota</th><th class="n">Qtd. na nota</th><th class="n">Valor</th><th>Produto no estoque</th><th>Fator</th><th class="n">Entra no estoque</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'+
-   '<h3 style="margin:10px 0 4px">Pagamento</h3><div class="form"><div class="f s4"><label>Situação</label><select id="xs"><option>A pagar</option><option>Pago</option></select></div><div class="f s4"><label>Forma</label><select id="xfp">'+OP.formaPag.map(x=>'<option'+(x==='Boleto'?' selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="f s4"><label>Conta</label><select id="xc">'+all('conta_bancaria').map(c=>'<option value="'+esc(c._id)+'"'+(c._id===contaPadrao()?' selected':'')+'>'+esc(c.nome_conta)+'</option>').join('')+'</select></div></div>'+
+   '<div id="xrt" style="display:none;margin-top:8px" class="caixa"><b>Itens lançados como despesa</b> serão rateados entre os lotes povoados. Forma de rateio: <select id="xdv"><option value="">— escolha —</option>'+DIVISOES.map(x=>'<option>'+x+'</option>').join('')+'</select></div><h3 style="margin:10px 0 4px">Pagamento</h3><div class="form"><div class="f s4"><label>Situação</label><select id="xs"><option>A pagar</option><option>Pago</option></select></div><div class="f s4"><label>Forma</label><select id="xfp">'+OP.formaPag.map(x=>'<option'+(x==='Boleto'?' selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="f s4"><label>Conta</label><select id="xc">'+all('conta_bancaria').map(c=>'<option value="'+esc(c._id)+'"'+(c._id===contaPadrao()?' selected':'')+'>'+esc(c.nome_conta)+'</option>').join('')+'</select></div></div>'+
    '<small>Parcelas da nota: '+parc.map(d=>df(d.venc)+' · '+rs(d.v)).join(' | ')+'</small>'),
    {botoes:[{t:'Cancelar',fn:f=>{f();res()}},{t:saida?'Guardar nota':'Importar',c:'ok',fn:f=>gravar(f)}]});
   j.el.querySelectorAll('tr[data-i]').forEach(tr=>{const it=n.itens[+tr.dataset.i];const up=()=>{tr.querySelector('.xq').textContent=tr.querySelector('.xe').value?nf(it.q*(+tr.querySelector('.xf').value||0),1):'—';tr.querySelector('.xn').hidden=tr.querySelector('.xe').value!=='novo'};tr.querySelector('.xe').onchange=up;tr.querySelector('.xf').oninput=up;up()});
+  {const chk=()=>{const x=j.el.querySelector('#xrt');if(x)x.style.display=[...j.el.querySelectorAll('tr[data-i] .xe')].some(e=>!e.value)?'':'none'};j.el.querySelectorAll('tr[data-i] .xe').forEach(e=>e.addEventListener('change',chk));chk()}
   async function gravar(fechar){
     const reg={chave:n.chave,numero:n.numero,serie:n.serie,emissao:n.emissao,natureza:n.natureza,emitente_doc:n.emit.doc,emitente_nome:n.emit.nome,dest_doc:n.dest.doc,dest_nome:n.dest.nome,valor:n.total,direcao:saida?'Saída':'Entrada',protocolo:n.protocolo,importada_em:hoje(),xml:n.xml};
     if(saida){await salvar('nfe',reg);fechar();res();aviso('Nota guardada.');return}
     if(!forn)forn=await salvar('parceiros1',{nome:n.emit.nome,cnpj:n.emit.doc,inscricao_estadual:n.emit.ie,municipio:n.emit.mun,estado_uf:n.emit.uf,telefone:n.emit.fone,os_tipo_parceiro:'Fornecedor de insumos',ativo:true});
     const rate=n.itens.reduce((a,it)=>a+it.v,0)||1;const extra=n.total-n.itens.reduce((a,it)=>a+it.v-it.desc,0);/* frete/outros rateados pelo valor dos itens */
     const ents=[];
+    const despV=[...j.el.querySelectorAll('tr[data-i]')].filter(tr=>!tr.querySelector('.xe').value).reduce((a,tr)=>{const it=n.itens[+tr.dataset.i];return a+Math.round((it.v-it.desc+extra*it.v/rate)*100)/100},0);
+    const dvN=j.el.querySelector('#xdv').value;if(despV>0&&!dvN)return aviso('Escolha a forma de rateio dos itens lançados como despesa.',true);
     for(const tr of j.el.querySelectorAll('tr[data-i]')){const it=n.itens[+tr.dataset.i];let id=tr.querySelector('.xe').value;if(!id)continue;const fat=+tr.querySelector('.xf').value||1;
       let e;if(id==='novo'){e=await salvar('estoque',{nome_estoque:it.nome,os_tipo_estoque:tr.querySelector('.xt').value,os_unidade:tr.querySelector('.xu').value,quantidade_total:0,valor_medio:0,estoque_minimo:0,ativo:true,codigos_nfe:[n.emit.doc+'|'+it.cod]})}else{e=get('estoque',id);const cs=new Set(e.codigos_nfe||[]);cs.add(n.emit.doc+'|'+it.cod);e.codigos_nfe=[...cs]}
       const q=it.q*fat,v=Math.round((it.v-it.desc+extra*it.v/rate)*100)/100;const q0=Math.max(0,+e.quantidade_total||0),vm0=+e.valor_medio||0;
@@ -575,6 +578,7 @@ function revisarNFe(n){return new Promise(res=>{
     const st=j.el.querySelector('#xs').value,fp=j.el.querySelector('#xfp').value,ct=j.el.querySelector('#xc').value;const temEst=ents.length>0;
     let pai=null;const fcs=[];
     for(let i=0;i<parc.length;i++){const d=parc[i];const pago=st==='Pago';const o=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:pago?'Pago':'A pagar',os_categoria:'Despesas variáveis diretas',subcategoria:temEst?'Estoque':'Insumos',valor:d.v,descricao:'NF-e '+n.numero+' · '+n.emit.nome+(parc.length>1?' ('+(i+1)+'/'+parc.length+')':''),fk_parceiro:forn._id,data_entrada:n.emissao,data_cobranca:d.venc||n.emissao,data_pagamento:pago?(d.venc||n.emissao):null,parcela:parc.length>1?i+1:null,fk_fluxo_principal:pai,numero_nota_fiscal:n.numero,chave_nfe:n.chave,os_forma_pagamento:fp,fk_conta_bancaria:ct});if(!pai)pai=o._id;fcs.push(o._id);if(pago)await moverConta(o,-1)}
+    if(despV>0&&fcs.length){const f0=get('fluxocaixa',fcs[0]);const ids=povoados().map(l=>l._id);const rat=calcRateio(ids,despV,dvN);if(f0&&rat.length){f0.rateio=rat;f0.fk_lote=rat.map(x=>x.l);f0.os_tipoDivisao=dvN;f0.valor_rateado=Math.round(despV*100)/100;await salvar('fluxocaixa',f0);await aplicarRateio(rat,1)}}
     reg.fk_parceiro=forn._id;reg.fk_controle_estoque=ents;reg.fk_fluxo=fcs;await salvar('nfe',reg);
     fechar();res();aviso('NF-e '+n.numero+' importada: '+ents.length+' item(ns) no estoque e '+fcs.length+' lançamento(s) no fluxo de caixa.');NAV.re()}
 })}
@@ -1516,7 +1520,7 @@ function entradaEstoque(){
   const U=ult('ent',{});const j=janela('Nova entrada de estoque','',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const d=F.dados();const e=get('estoque',d.est);if(!e||!(d.q>0)||!(d.v>0)||!d.data)return aviso('Informe produto, data, quantidade e valor.',true);
     const q0=Math.max(0,+e.quantidade_total||0),vm0=+e.valor_medio||0;e.valor_medio=(q0*vm0+d.v)/(q0+d.q);e.quantidade_total=(+e.quantidade_total||0)+d.q;e.fk_parceiro=d.forn;await salvar('estoque',e);
     const ce=await salvar('controleestoque',{data:d.data,fk_estoque:e._id,os_tipo_controle:'Entrada',quantidade_utilizada:d.q,valor_unitario:d.v/d.q,valor_total:d.v,fk_parceiro:d.forn,quantidade_estoque:e.quantidade_total,numero_nota_fiscal:d.nf});
-    const n=Math.max(1,d.parc||1);for(let i=0;i<n;i++){const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:d.stp,os_categoria:'Despesas variáveis diretas',valor:Math.round(d.v/n*100)/100,descricao:e.nome_estoque+' - '+nf(d.q,1)+' '+(e.os_unidade||'')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:d.forn,data_entrada:d.data,data_cobranca:d.stp==='Pago'?d.data:somaDias(d.venc||d.data,30*i),data_pagamento:d.stp==='Pago'?d.data:null,parcela:i+1,numero_nota_fiscal:d.nf,fk_estoque:e._id,fk_controle_estoque:ce._id,os_forma_pagamento:d.forma,fk_conta_bancaria:contaPadrao()});if(d.stp==='Pago')await moverConta(fc,-1)}
+    const n=Math.max(1,d.parc||1);for(let i=0;i<n;i++){const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:d.stp,os_categoria:'Despesas variáveis diretas',subcategoria:'Estoque',valor:Math.round(d.v/n*100)/100,descricao:e.nome_estoque+' - '+nf(d.q,1)+' '+(e.os_unidade||'')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:d.forn,data_entrada:d.data,data_cobranca:d.stp==='Pago'?d.data:somaDias(d.venc||d.data,30*i),data_pagamento:d.stp==='Pago'?d.data:null,parcela:i+1,numero_nota_fiscal:d.nf,fk_estoque:e._id,fk_controle_estoque:ce._id,os_forma_pagamento:d.forma,fk_conta_bancaria:contaPadrao()});if(d.stp==='Pago')await moverConta(fc,-1)}
     gUlt('ent',{forn:d.forn,forma:d.forma});f();NAV.re()}}]});
   const F=formulario(j.el,[{k:'est',r:'Produto',t:'sel',o:opEst(),s:'s8'},{k:'data',r:'Data da entrada',t:'dt',v:hoje(),s:'s4'},{k:'q',r:'Quantidade',t:'num',d:1,s:'s4'},{k:'v',r:'Valor total (R$)',t:'num',s:'s4'},{k:'vu',r:'Valor unitário',t:'calc',s:'s4'},{k:'forn',r:'Fornecedor',t:'sel',o:opParc(),v:U.forn,s:'s8'},{k:'nf',r:'Nº da nota fiscal',s:'s4'},
    {t:'grupo',r:'Pagamento',c:[{k:'stp',r:'Situação',t:'sel',o:opT(['A pagar','Pago']),v:'A pagar',s:'s3'},{k:'venc',r:'1º vencimento',t:'dt',v:somaDias(hoje(),30),s:'s3'},{k:'parc',r:'Parcelas',t:'int',v:1,s:'s3'},{k:'forma',r:'Forma',t:'sel',o:opT(OP.formaPag),v:U.forma||'Boleto',s:'s3'}]}]);
@@ -1565,17 +1569,18 @@ function calcRateio(ids,valor,modo){
   return r}
 /* Nenhum custo fica sem rateio: lançamentos futuros (recorrentes) são rateados quando vencem; lançamentos sem rateio (ex.: NF-e) entram em todos os lotes povoados pela divisão padrão */
 async function ratearPendentes(){
-  if(SIM)return 0;let n=0;
+  if(SIM)return 0;let n=0,sem=0;
   for(const f of all('fluxocaixa')){
     if(f.excluido||!rateavel(f)||(Array.isArray(f.rateio)&&f.rateio.length)||lotesDoFluxo(f).length)continue;
     if(f.fk_fluxo_principal&&f.parcela)continue;
     const dc=d10(f.data_cobranca||f.data_entrada);if(!dc||dc>hoje())continue;
-    const p=f.rateio_pendente||{dv:DIV_PADRAO,todos:true,ids:[]};
-    const ids=p.todos?povoados().map(l=>l._id):(p.ids||[]).filter(id=>get('lote',id));if(!ids.length)continue;
-    const tot=+f.valor_rateado||+f.valor||0;const rat=calcRateio(ids,tot,p.dv||DIV_PADRAO);if(!rat.length)continue;
-    f.rateio=rat;f.fk_lote=rat.map(x=>x.l);f.os_tipoDivisao=p.dv||DIV_PADRAO;f.valor_rateado=tot;delete f.rateio_pendente;
+    const p=f.rateio_pendente;if(!p||!p.dv){sem++;continue}
+    const ids=p.todos?povoados().map(l=>l._id):(p.ids||[]).filter(id=>get('lote',id));if(!ids.length){sem++;continue}
+    const tot=+f.valor_rateado||+f.valor||0;const rat=calcRateio(ids,tot,p.dv);if(!rat.length)continue;
+    f.rateio=rat;f.fk_lote=rat.map(x=>x.l);f.os_tipoDivisao=p.dv;f.valor_rateado=tot;delete f.rateio_pendente;
     await salvar('fluxocaixa',f);await aplicarRateio(rat,1);n++}
-  if(n)aviso(n+' despesa(s) rateada(s) automaticamente entre os lotes povoados.');return n}
+  if(n)aviso(n+' despesa(s) recorrente(s) rateada(s) ao vencer, pela forma escolhida no lançamento.');
+  if(sem)aviso(sem+' despesa(s) lançada(s) neste sistema ainda sem rateio. Abra no fluxo de caixa e escolha a forma de rateio.',true);return n}
 async function aplicarRateio(rat,sinal){for(const x of rat||[]){const l=get('lote',x.l);if(!l)continue;l.custo_total=Math.round(((+l.custo_total||0)+sinal*(+x.v||0))*100)/100;await salvar('lote',l)}}
 const tanquesTxt=f=>{const ids=lotesDoFluxo(f);if(!ids.length)return '';const ns=ids.map(id=>{const l=get('lote',id);return l?nomeT(l.fk_tanque):null}).filter(Boolean);if(!ns.length)return ids.length+' lote(s)';return ns[0]+(ns.length>1?' +'+(ns.length-1):'')};
 /* seletor de tanques igual ao do Meu Pescado: busca, por linha, todos e contador */
@@ -1642,11 +1647,11 @@ function editarFluxo(fc,modo){
   if(novo&&modo!=='recorrente')campos.push({k:'nparc',r:'Lançamento parcelado (nº de parcelas)',t:'int',v:1,s:'s4'});
   if(novo&&modo==='recorrente')campos.push({k:'nrec',r:'Repetir por quantos meses',t:'int',v:12,s:'s4'});
   const F=formulario(j.el.querySelector('#fm'),campos);
-  let S=null,dv=fc.os_tipoDivisao||(fc.rateio_pendente||{}).dv||U.dv||DIV_PADRAO;if(!DIVISOES.includes(dv))dv=DIV_PADRAO;
+  let S=null,dv=fc.os_tipoDivisao||(fc.rateio_pendente||{}).dv||null;if(dv&&!DIVISOES.includes(dv))dv=null;
   if(!ent){
     const pr=j.el.querySelector('#prev');
     const prev=()=>{if(importado){pr.innerHTML='<div class="msg">Rateio feito no Meu Pescado; os tanques e valores originais ficam como estão. Para outro rateio, exclua e lance de novo.</div>';return}
-      const r=calcRateio(S.get(),F.get('valor')||0,dv);pr.innerHTML=r.length?'<div class="tw" style="max-height:200px;overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th class="n">Base</th><th class="n">Valor</th></tr></thead><tbody>'+r.map(x=>{const l=get('lote',x.l);return '<tr><td>'+esc(nomeT(x.t))+'</td><td>'+esc(l.nome_lote)+'</td><td class="n">'+(dv==='Biomassa (kg)'?nf(l.biomassa,0)+' kg':dv==='População (un)'?nf(l.populacao_atual)+' un':dv==='População (un) x dias'?nf(l.populacao_atual)+' un × '+nf(ind(l).dc)+' d':dv==='Área do tanque (m²)'?nf(+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0)+' m²':'—')+'</td><td class="n">'+rs(x.v)+'</td></tr>'}).join('')+'</tbody></table></div>':'<small>Escolha os tanques para ver o rateio.</small>'};
+      if(!dv){pr.innerHTML='<div class="msg">Escolha a forma de rateio acima.</div>';return}const r=calcRateio(S.get(),F.get('valor')||0,dv);pr.innerHTML=r.length?'<div class="tw" style="max-height:200px;overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th class="n">Base</th><th class="n">Valor</th></tr></thead><tbody>'+r.map(x=>{const l=get('lote',x.l);return '<tr><td>'+esc(nomeT(x.t))+'</td><td>'+esc(l.nome_lote)+'</td><td class="n">'+(dv==='Biomassa (kg)'?nf(l.biomassa,0)+' kg':dv==='População (un)'?nf(l.populacao_atual)+' un':dv==='População (un) x dias'?nf(l.populacao_atual)+' un × '+nf(ind(l).dc)+' d':dv==='Área do tanque (m²)'?nf(+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0)+' m²':'—')+'</td><td class="n">'+rs(x.v)+'</td></tr>'}).join('')+'</tbody></table></div>':'<small>Escolha os tanques para ver o rateio.</small>'};
     const selIni=temRat?fc.rateio.map(x=>x.l):lotesDoFluxo(fc).length?lotesDoFluxo(fc):(fc.rateio_pendente&&!fc.rateio_pendente.todos?fc.rateio_pendente.ids:povoados().map(l=>l._id));
     S=seletorTanques(j.el.querySelector('#stq'),{sel:selIni,desab:importado,aoMudar:prev});
     const semR=()=>{const e=SEM_RATEIO.includes(F.get('sc'));j.el.querySelector('#nrt').style.display=e?'':'none';j.el.querySelector('#stq').style.display=e?'none':'';j.el.querySelector('#dvb').style.display=e?'none':'';pr.style.display=e?'none':''};F.on('sc','change',semR);semR();
@@ -1655,7 +1660,7 @@ function editarFluxo(fc,modo){
     j.el.querySelector('#fm').addEventListener('input',prev);prev()}
   async function gravar(fechar){
     const d=F.dados();if(!(d.valor>0)||!d.venc||!d.sc)return aviso('Informe valor, data de cobrança e categoria.',true);
-    const rateia=!ent&&!importado&&!SEM_RATEIO.includes(d.sc);const ids=S&&rateia?S.get():[];if(rateia&&!ids.length)return aviso('Todo custo precisa ser rateado: escolha ao menos um tanque.',true);
+    const rateia=!ent&&!importado&&!SEM_RATEIO.includes(d.sc);const ids=S&&rateia?S.get():[];if(rateia&&!dv)return aviso('Escolha a forma de rateio da despesa (população, biomassa…).',true);if(rateia&&!ids.length)return aviso('Todo custo precisa ser rateado: escolha ao menos um tanque.',true);
     const todos=rateia&&ids.length===povoados().length;const pend=v=>rateia&&d10(v)>hoje()?{rateio_pendente:{dv,todos,ids:todos?[]:ids}}:{};
     const quit=['Pago','Recebido'].includes(d.st);const princ=principalDe(d.sc)||(ent?'Receitas operacionais':'Despesas variáveis diretas');
     const base={os_tipo_fluxo:fc.os_tipo_fluxo,os_categoria:princ,subcategoria:d.sc,fk_parceiro:d.parc,data_entrada:d.dent,os_forma_pagamento:d.forma,fk_conta_bancaria:d.conta,numero_nota_fiscal:d.nf,descricao:d.desc};
