@@ -1448,8 +1448,55 @@ async function desfazer(tipo,r){
   }
   await excluir(tipo,r._id);
 }
+/* =================== Nutrição: relatórios no formato do Meu Pescado =================== */
+async function buscarNutricao(filtro){/* filtro: {de,ate,tanque,lote} — busca no servidor o que não está carregado (a base carrega só 120 dias) */
+  if(!SIM&&DB.sb){let de0=0;const pg=1000;
+    while(true){let q=DB.sb.from('registros').select('id,dados').eq('tipo','nutri__o').eq('excluido',false);
+      if(filtro.de)q=q.gte('dados->>data',filtro.de);if(filtro.ate)q=q.lte('dados->>data',filtro.ate+'T23:59:59');if(filtro.tanque)q=q.eq('dados->>fk_tanque',String(filtro.tanque));if(filtro.lote)q=q.eq('dados->>fk_lote',String(filtro.lote));
+      const{data,error}=await q.range(de0,de0+pg-1);if(error){aviso('Não foi possível buscar o histórico completo: '+error.message,true);break}
+      data.forEach(r=>DB.m.nutri__o.set(r.id,Object.assign(r.dados,{_id:r.id})));if(data.length<pg)break;de0+=pg}}
+  return all('nutri__o').filter(n=>!n.excluido&&(!filtro.de||d10(n.data)>=filtro.de)&&(!filtro.ate||d10(n.data)<=filtro.ate)&&(!filtro.tanque||String(n.fk_tanque)===String(filtro.tanque))&&(!filtro.lote||String(n.fk_lote)===String(filtro.lote))).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)))}
+const dd2=d=>{const x=df(d10(d));return x.slice(0,6)+x.slice(8)};
+const tanquesAtivos=()=>all('viveiros').filter(t=>!t.excluido).sort((a,b)=>String(a.nome_tanque).localeCompare(String(b.nome_tanque),'pt',{numeric:true}));
+const nomeArqData=d=>dd2(d).replace(/\//g,'_');
+
+/* Nutrição por período (tela + Excel "Nutrições por período") */
+function nutricaoPorPeriodo(){
+  const j=janela('Nutrição por período','<div class="form"><div class="f s3"><label>De:</label><input type="date" id="nd" value="'+somaDias(hoje(),-60)+'"></div><div class="f s3"><label>Até:</label><input type="date" id="na" value="'+hoje()+'"></div><div class="f s3"><label>Tanque</label>'+selHtml('nt',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),'','Todos')+'</div><div class="f s3"><label>Lote</label>'+selHtml('nl',all('lote').filter(l=>!l.excluido).sort((a,b)=>String(a.nome_lote).localeCompare(String(b.nome_lote),'pt',{numeric:true})).map(l=>({v:l._id,t:l.nome_lote+' ('+nomeT(l.fk_tanque)+')'})),'','Todos')+'</div>'+
+    '<div class="f s12" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn sec" id="nf">Filtrar</button><button class="btn ok" id="nx">Exportar Excel</button></div></div><div class="tw" id="nb" style="max-height:58vh;overflow:auto"></div>');
+  let L=[];const g=id=>j.el.querySelector(id);
+  const filtrar=async()=>{g('#nb').innerHTML='<div class="vazio">Buscando…</div>';L=await buscarNutricao({de:g('#nd').value,ate:g('#na').value,tanque:g('#nt').value,lote:g('#nl').value});const tot=L.reduce((a,n)=>a+(+n.quantidade||0),0);
+    g('#nb').innerHTML='<table class="t"><thead><tr><th>Produto</th><th class="n">Quantidade</th><th>Tanque</th><th>Lote</th><th>Data</th><th>Responsável</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+' kg</td><td>'+esc(nomeT(n.fk_tanque))+'</td><td>'+esc(nomeL(n.fk_lote))+'</td><td>'+dd2(n.data)+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td></tr>').join('')+'</tbody><tfoot><tr><td><b>'+L.length+' lançamento(s)</b></td><td class="n"><b>'+nf(tot,2)+' kg</b></td><td colspan="4"></td></tr></tfoot></table>'};
+  g('#nf').onclick=filtrar;
+  g('#nx').onclick=async()=>{if(!L.length)await filtrar();await baixarXlsx('Nutrições por período '+nomeArqData(g('#nd').value)+' até '+nomeArqData(g('#na').value),'Nutrições',[['Produto','Quantidade','Unidade','Tanque','Lote','Data','Responsável'],...L.map(n=>[nomeE(n.fk_estoque),String(+n.quantidade||0).replace('.',','),'kg',nomeT(n.fk_tanque),nomeL(n.fk_lote),dd2(n.data),nomeU(n.fk_responsavel)||''])])};
+  filtrar()}
+
+/* Histórico de nutrição por tanque (tela + Excel "Relatório de nutrição - TANQUE") */
+function historicoNutricao(tanqueId){
+  const j=janela('Histórico','<div class="form"><div class="f s3"><label>Tanque</label>'+selHtml('ht',tanquesAtivos().map(t=>({v:t._id,t:t.nome_tanque})),tanqueId||'','Selecione')+'</div><div class="f s3"><label>De:</label><input type="date" id="hd"></div><div class="f s3"><label>Até:</label><input type="date" id="ha"></div><div class="f s3" style="align-self:end;display:flex;gap:6px"><button class="btn sec" id="hf">Filtrar</button><button class="btn ok" id="hx">Excel</button></div></div><div class="tw" id="hb" style="max-height:58vh;overflow:auto"></div>');
+  let L=[];const g=id=>j.el.querySelector(id);
+  const filtrar=async()=>{if(!g('#ht').value){g('#hb').innerHTML='<div class="vazio">Selecione o tanque.</div>';return}g('#hb').innerHTML='<div class="vazio">Buscando…</div>';L=await buscarNutricao({tanque:g('#ht').value,de:g('#hd').value||null,ate:g('#ha').value||null});
+    g('#hb').innerHTML='<table class="t"><thead><tr><th>Tanque</th><th>Produto/Mistura</th><th class="n">Quantidade</th><th>Data</th><th>Responsável</th><th>Observações</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+esc(nomeT(n.fk_tanque))+'</td><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+' kg</td><td>'+df(d10(n.data))+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td><td>'+esc(n.observacoes||'-')+'</td></tr>').join('')+'</tbody><tfoot><tr><td colspan="2"><b>'+L.length+' lançamento(s)</b></td><td class="n"><b>'+nf(L.reduce((a,n)=>a+(+n.quantidade||0),0),2)+' kg</b></td><td colspan="3"></td></tr></tfoot></table>'};
+  g('#hf').onclick=filtrar;g('#ht').onchange=filtrar;
+  g('#hx').onclick=async()=>{if(!L.length)await filtrar();if(!L.length)return;const tn=(get('viveiros',g('#ht').value)||{}).nome_tanque||'';await baixarXlsx('Relatório de nutrição - '+tn+' '+nomeArqData(hoje()),'Relatório de nutrição',[['Tanque','Produto/ Mistura','Quantidade (kg)','Data','Responsável','Observações'],...L.map(n=>[nomeT(n.fk_tanque),nomeE(n.fk_estoque),nf(n.quantidade,2),df(d10(n.data)),nomeU(n.fk_responsavel)||'',n.observacoes||''])])};
+  filtrar()}
+
+/* Controle de ração (PDF) */
+async function pdfControleRacao(){try{
+  const L=lotesOrdenados().map(l=>{const at=+l.racao_fca||0;const vend=all('lotevendidos').filter(v=>String(v.fk_lote)===String(l._id)).reduce((a,v)=>a+(+v.racao_fca||0),0);return [nomeT(l.fk_tanque),at,at+vend,d10(l.data_povoamento_tanque||l.data_recebimento),ind(l).dc,+l.biometria||0]});
+  const lg=await logoData();const doc=new jspdf.jsPDF({orientation:'p',unit:'mm',format:'a4'});const W=210;
+  const cab=()=>{if(lg)try{doc.addImage(lg,'PNG',10,7,30,12)}catch(e){}doc.setTextColor(11,60,80);doc.setFontSize(17);doc.text('Controle de ração',W/2+22,13,{align:'center'});doc.setFontSize(8.5);doc.setTextColor(110);doc.text('Gerado em '+agoraTxt(),W/2+22,18.5,{align:'center'});doc.setTextColor(0)};cab();
+  doc.setFillColor(176,214,224);doc.roundedRect(8,26,W-16,12,2,2,'F');doc.setTextColor(11,79,108);doc.setFontSize(10);doc.text('Informações gerais',W/2,31,{align:'center'});doc.setFontSize(7.5);doc.text('Dados acumulados desde o povoamento do lote.',W/2,35,{align:'center'});
+  const sa=L.reduce((a,x)=>a+x[1],0),st=L.reduce((a,x)=>a+x[2],0),n=L.length||1;
+  doc.autoTable({startY:39,margin:{top:26,left:8,right:8},head:[['Tanque','Total de ração\natual*','Total de ração**','Povoamento','Dias de cultivo','Biometria']],
+    body:L.map(x=>[x[0],nf(x[1],2)+' kg',nf(x[2],2)+' kg',df(x[3]),nf(x[4])+' dias',nf(x[5],2)+' g']),
+    foot:[['Médias',nf(sa/n,2)+' kg',nf(st/n,2)+' kg','-','-','-'],['Totais',nf(sa,2)+' kg',nf(st,2)+' kg','-','-','-']],
+    theme:'plain',styles:{fontSize:8,halign:'center',valign:'middle',textColor:[40,50,60],cellPadding:2},headStyles:{textColor:[110,120,130],fontStyle:'normal'},footStyles:{fillColor:[232,240,243],textColor:[11,90,130],fontStyle:'normal'},
+    willDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}},didDrawPage:()=>cab()});
+  const y=doc.lastAutoTable.finalY+10;doc.setFontSize(7);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
+  await compartilhar(doc.output('blob'),'Controle de ração - '+CFG.FAZENDA+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}
 function telaNutricao(el){
-  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,
+  telaManejoBase(el,{titulo:'Nutrição',tipo:'nutri__o',botao:'+ Lançar nutrição',novo:lancarNutricao,extra:'<button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button>',aoMontar:el=>{el.querySelector('#npp').onclick=nutricaoPorPeriodo;el.querySelector('#nhi').onclick=()=>historicoNutricao();el.querySelector('#ncr').onclick=pdfControleRacao},
    filtros:[{k:'tq',t:'Tanque',f:r=>nomeT(r.fk_tanque)},{k:'lo',t:'Lote',f:r=>nomeL(r.fk_lote)},{k:'pr',t:'Produto',f:r=>nomeE(r.fk_estoque)}],
    colunas:[{t:'Data',f:r=>d10(r.data),...fDt},{t:'Tanque',f:r=>nomeT(r.fk_tanque)},{t:'Lote',f:r=>nomeL(r.fk_lote)},{t:'Produto',f:r=>nomeE(r.fk_estoque)},{t:'Quantidade (kg)',f:r=>+r.quantidade||0,...fN(1),tot:1},{t:'Valor',f:r=>+r.valor_total||0,...fR,tot:1},{t:'Responsável',f:r=>nomeU(r.fk_responsavel)}]});
   if(!SIM)el.querySelector('.acoes').insertAdjacentHTML('beforeend','<button class="btn sec" id="hist">Buscar período anterior</button>'),el.querySelector('#hist').onclick=async()=>{const de=el.querySelector('#pde').value,ate=el.querySelector('#pat').value;aviso('Buscando lançamentos…');const r=await buscarHistorico('nutri__o',null,null,de,ate);aviso(nf(r.length)+' lançamentos carregados.');NAV.re()};
