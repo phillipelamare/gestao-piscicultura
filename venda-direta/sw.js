@@ -1,5 +1,5 @@
-const CACHE='vd-v25';
-const FILES=['./','./index.html','./gestao.js','./manifest.json','./icone-192.png','./icone-512.png','../config.js'];
+const CACHE='vd-v26';
+const FILES=['./','./index.html','./gestao.js','./manifest.json','./icone-192.png','./icone-512.png','../config.js','../rascunho.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('vd-')&&x!==CACHE).map(x=>caches.delete(x)))));self.clients.claim();});
 self.addEventListener('fetch',e=>{
