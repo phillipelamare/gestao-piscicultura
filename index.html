@@ -1703,7 +1703,7 @@ async function lancamentosNutricaoLote(l){
     j.el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editarNutricao(ach(b.dataset.ed),pinta));
     j.el.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>excluirNutricao(ach(b.dataset.ex),pinta))};
   pinta()}
-function bloqueioImportada(r){if(!nutriImportada(r))return false;aviso('Este lançamento veio do Meu Pescado. Enquanto os dois sistemas rodam em paralelo, corrija-o no Meu Pescado e ele será atualizado na próxima importação.',true);return true}
+function bloqueioImportada(r){return false/* trava retirada a pedido: registros importados do Meu Pescado também podem ser editados/excluídos */}
 async function movNutri(e,q,vu,r,obs){/* registra a movimentação de estoque de uma correção (q>0 consome, q<0 devolve) */
   if(!e||!q)return;e.quantidade_total=(+e.quantidade_total||0)-q;await salvar('estoque',e);
   await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,os_tipo_controle:'Nutrição',quantidade_utilizada:q,valor_unitario:vu,valor_total:q*vu,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),fk_nutricao:r._id,observacao:obs+' – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
@@ -1870,7 +1870,7 @@ async function biometriaPorPeriodo(){
     g('#bpb').innerHTML=L.length?tabelaHistBio(L):'<div class="vazio">Não há biometrias nesse período</div>';ligarHistBio(j.el,L,pinta)};
   ['#bpd','#bpa','#bpt'].forEach(id=>g(id).onchange=pinta);
   g('#bpx').onclick=async()=>{if(!L.length)return aviso('Não há biometrias nesse período.',true);await baixarXlsx('Biometria por período '+nomeArqData(g('#bpd').value)+' até '+nomeArqData(g('#bpa').value),'Histórico de biometria',xlsHistBio(L))};pinta()}
-function bloqueioBio(r){if(!bioImportada(r))return false;aviso('Esta biometria veio do Meu Pescado. Enquanto os dois sistemas rodam em paralelo, corrija-a no Meu Pescado e ela será atualizada na próxima importação.',true);return true}
+function bloqueioBio(r){return false/* trava retirada a pedido: registros importados do Meu Pescado também podem ser editados/excluídos */}
 function editarBiometria(r,depois){if(!r||bloqueioBio(r))return;const l=get('lote',r.fk_lote);let jA;
   const C={resp:r.fk_user_responsavel||meuUsuario(),data:d10(r.data),obs:r.observacao||'',obsA:r.observacao_agua||'',tipo:r.os_tipo_biometria==='Média'?'Média':'Completa',qtd:r.quantidade_animais,peso:r.peso_total,bio:+r.biometria||0};
   jA=assistente('Editar Biometria',[
@@ -2182,7 +2182,7 @@ async function historicoAgua(tanqueId){
   g('#hx').onclick=async()=>{if(!L.length)await filtrar();if(!L.length)return;const tn=(get('viveiros',g('#ht').value)||{}).nome_tanque||'';
     await baixarXlsx('Relatório de análise de água - '+tn+' '+nomeArqData(hoje()),'Histórico de Análise de Água',[['Responsável','Data',...PAR_HIST.map(x=>x[1]),'Observação'],...L.map(r=>[respAgua(r),dtAgua(r.data).replace(' ',':'),...PAR_HIST.map(([k])=>vAgua(r[k])),r.observacao||''])])};
   filtrar()}
-function bloqueioAgua(r){if(!aguaImportada(r))return false;aviso('Esta análise veio do Meu Pescado. Enquanto os dois sistemas rodam em paralelo, corrija-a no Meu Pescado e ela será atualizada na próxima importação.',true);return true}
+function bloqueioAgua(r){return false/* trava retirada a pedido: registros importados do Meu Pescado também podem ser editados/excluídos */}
 function editarAgua(r,depois){if(!r||bloqueioAgua(r))return;
   const ds=String(r.data||'');const j=janela('Editar análise – '+nomeT(r.fk_tanque),'',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:async f=>{const d=F.dados();if(!d.data)return aviso('Informe a data.',true);
     r.data=d.data+'T'+(d.hora||'07:00');r.fk_responsavel=d.resp||r.fk_responsavel;r.observacao=d.obs||null;PAR_AGUA.forEach(([k])=>{if(d[k]!==undefined)r[k]=d[k]==null||d[k]===''?null:d[k]});await salvar('analiseagua',r);f();aviso('Análise alterada.');depois&&depois();NAV.re()}}]});
