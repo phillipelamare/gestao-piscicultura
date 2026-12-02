@@ -1817,16 +1817,61 @@ function novoLote(pre){
     fechar();aviso(d.nome+' povoado em '+linhas.length+' tanque(s), '+nf(tot)+' un.');NAV.re();
   }
 }
+/* =================== Lote completo (igual ao Meu Pescado: povoados/vendidos, linhas expansíveis) =================== */
+const LC={modo:'pov',ab:new Set(),tipo:'',q:'',mais:false};
+const bmL=l=>+l.biomassa||((+l.populacao_atual||0)*(+l.biometria||0)/1000);
+const restL=l=>{const pa=+l.populacao_atual||0,d=despLote(l).reduce((a,v)=>a+(+v.populacao||0),0);return pa+d>0?pa/(pa+d):1};
 function telaLoteCompleto(el){
-  const pais=all('lote').filter(l=>l.os_status==='Lote pai');
-  const res=pais.map(p=>{const f=all('lote').filter(l=>String(l.fk_lote_pai)===String(p._id)&&l._id!==p._id);const v=f.flatMap(l=>all('lotevendidos').filter(x=>String(x.fk_lote)===String(l._id)));
-    const kg=v.reduce((a,x)=>a+(+x.biomassa||0),0),un=v.reduce((a,x)=>a+(+x.populacao||0),0),rsv=v.reduce((a,x)=>a+(+x.valor_venda||0),0);
-    const cust=f.reduce((a,l)=>a+(+l.custo_total||0),0)+v.reduce((a,x)=>a+(+x.custo_lote||0),0);const rac=f.reduce((a,l)=>a+(+l.racao_fca||0),0);
-    const bioAt=f.reduce((a,l)=>a+(l.os_status==='Povoado'?+l.biomassa||0:0),0),popAt=f.reduce((a,l)=>a+(l.os_status==='Povoado'?+l.populacao_atual||0:0),0);
-    return {p,tanques:f.filter(l=>l.os_status==='Povoado').length,popIni:+p.populacao_inicial||0,popAt,bioAt,kg,un,bioPond:un?kg*1000/un:null,fca:(kg+bioAt)>0?rac/(kg+bioAt):null,sob:p.populacao_inicial?(popAt+un)/p.populacao_inicial:null,cust,rsv,res:rsv-cust}});
-  tabela(el,{titulo:'Lote completo',linhas:()=>res,filtros:[{k:'es',t:'Espécie',f:r=>r.p.os_especie}],
-   colunas:[{t:'Lote',f:r=>r.p.nome_lote},{t:'Povoamento',f:r=>d10(r.p.data_povoamento_tanque||r.p.data_recebimento),...fDt},{t:'Tanques povoados',f:r=>r.tanques,...fN()},{t:'Pop. inicial',f:r=>r.popIni,...fN(),tot:1},{t:'Pop. atual',f:r=>r.popAt,...fN(),tot:1},{t:'Biomassa atual (kg)',f:r=>r.bioAt,...fN(1),tot:1},
-    {t:'Pop. despescada',f:r=>r.un,...fN(),tot:1},{t:'Biomassa despescada (kg)',f:r=>r.kg,...fN(1),tot:1},{t:'Biometria ponderada (g)',f:r=>r.bioPond,...fN(0)},{t:'FCA ponderada',f:r=>r.fca,...fN(2)},{t:'Sobrev. rest.',f:r=>r.sob,fmt:v=>pc(v),n:1,p:v=>pc(v)},{t:'Custo',f:r=>r.cust,...fR,tot:1},{t:'Faturamento',f:r=>r.rsv,...fR,tot:1},{t:'Resultado',f:r=>r.res,...fR,tot:1}],ord:1,dir:-1});
+  const L=all('lote').filter(l=>!l.excluido);const tipoOk=l=>!LC.tipo||((get('viveiros',l.fk_tanque)||{}).os_tipo_tanque||'')===LC.tipo;
+  const pais=L.filter(l=>l.os_status==='Lote pai').sort((a,b)=>String(b['Created Date']||'').localeCompare(String(a['Created Date']||'')));
+  const filhos=p=>L.filter(l=>String(l.fk_lote_pai)===String(p._id)&&l._id!==p._id&&l.os_status!=='Lote pai');
+  const tipos=[...new Set(all('viveiros').map(t=>t.os_tipo_tanque).filter(Boolean))].sort();
+  const pct=v=>v==null?'-':nf(v*100,2)+'%';const md=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const povPai=p=>d10(p.data_povoamento_tanque||p.data_recebimento);
+  let G;
+  if(LC.modo==='pov'){
+    G=pais.map(p=>{const F=filhos(p).filter(l=>l.os_status==='Povoado'&&tipoOk(l));if(!F.length)return null;
+      const bm=F.reduce((a,l)=>a+bmL(l),0),pop=F.reduce((a,l)=>a+(+l.populacao_atual||0),0),desp=F.reduce((a,l)=>a+despLote(l).reduce((x,v)=>x+(+v.populacao||0),0),0);
+      const rac=F.reduce((a,l)=>a+(+l.racao_fca||0),0),cus=F.reduce((a,l)=>a+(+l.custo_total||0),0),fat=F.reduce((a,l)=>a+ind(l).fat,0);
+      return {p,F,nome:p.nome_lote,forn:nomeP(p.fk_parceiro||(F[0]||{}).fk_parceiro),cult:povPai(p)?dias(povPai(p),hoje()):null,bio:pop?bm*1000/pop:null,bm,pop,desp,fca:bm?rac/bm:null,sob:md(F.map(sobEst)),rest:md(F.map(restL)),cus,ckg:bm?cus/bm:null,fat,res:fat-cus}}).filter(Boolean)}
+  else{
+    G=pais.map(p=>{const V=filhos(p).filter(tipoOk).flatMap(l=>despLote(l).map(v=>({v,l})));if(!V.length)return null;const R=resumoVend(V.map(x=>x.v));
+      const ult=V.map(x=>d10(x.v.data_despesca||x.v.data_venda)).sort().pop();
+      return {p,V,nome:p.nome_lote,ult,...R,sob:md(V.map(x=>sobEst(x.l)))}}).filter(Boolean)}
+  if(LC.q){const q=LC.q.toLowerCase();G=G.filter(g=>g.nome.toLowerCase().includes(q)||(g.F||[]).some(l=>(l.nome_lote+' '+nomeT(l.fk_tanque)).toLowerCase().includes(q)))}
+  const res=(r,f)=>'<b>'+rs(r)+'</b>'+(f?' <small>('+nf(r/f*100,2)+'%)</small>':'');
+  const td=v=>'<td>'+v+'</td>',btnA=(k,ab)=>'<button class="btn pq sec" data-lx="'+esc(k)+'" style="color:#ff6c00">'+(ab?'▲':'▼')+'</button>';
+  let cab,corpo;
+  if(LC.modo==='pov'){
+    cab=['Ações','Lote','Fornecedor','Cultivo','Biometria ponderada','Biomassa','População','População despescada','FCA','Sobrev.','Rest.','Custo','Custo/kg'].concat(LC.mais?['Faturamento esperado','Resultado esperado']:[]);
+    const cabF=['Ações','Lote','Tanque','Status','Biometria','Biomassa','População','População despescada','FCA','Sobrev.','Rest.','Custo','Custo/kg'].concat(LC.mais?['Faturamento esperado','Resultado esperado']:[]);
+    corpo=G.map(g=>{const k=String(g.p._id),ab=LC.ab.has(k);
+      return '<tr>'+td('<span style="white-space:nowrap">'+btnA(k,ab)+' <button class="btn pq sec" data-lp="'+esc(k)+'">•••</button></span>')+td('<b>'+esc(g.nome)+'</b>')+td(esc(g.forn))+td(g.cult!=null?nf(g.cult)+' dias':'-')+td(g.bio!=null?nf(g.bio,2)+' g':'-')+td(nf(g.bm,2)+' kg')+td(nf(g.pop)+' un')+td(g.desp?nf(g.desp)+' un':'-')+td(g.fca!=null?nf(g.fca,2):'-')+td(pct(g.sob))+td(pct(g.rest))+td(rs(g.cus))+td(g.ckg!=null?rs(g.ckg):'-')+(LC.mais?td(rs(g.fat))+td(res(g.res,g.cus)):'')+'</tr>'+
+      (ab?'<tr><td colspan="'+cab.length+'" style="padding:0"><table class="t" style="background:#eef3f6"><thead><tr>'+cabF.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+g.F.sort((a,b)=>String(a['Created Date']||'').localeCompare(String(b['Created Date']||''))).map(l=>{const I=ind(l),d=despLote(l).reduce((x,v)=>x+(+v.populacao||0),0),bm=bmL(l);
+        return '<tr>'+td('<button class="btn pq sec" data-lf="'+esc(l._id)+'">•••</button>')+td(esc(l.nome_lote))+td(esc(nomeT(l.fk_tanque)))+td(esc(l.os_status))+td(nf(l.biometria,2)+'g')+td(+l.biomassa?nf(l.biomassa,2)+'kg':'')+td(nf(l.populacao_atual)+' un')+td(d?nf(d)+' un':'-')+td(I.fca!=null?nf(I.fca,2):'-')+td(pct(sobEst(l)))+td(pct(restL(l)))+td(rs(l.custo_total))+td(bm?rs((+l.custo_total||0)/bm):'-')+(LC.mais?td(rs(I.fat))+td(res(I.res,+l.custo_total||0)):'')+'</tr>'}).join('')+'</tbody></table></td></tr>':'')}).join('')}
+  else{
+    cab=['Ações','Lote','Status','Biometria ponderada','Biomassa','População despescada','FCA','Sobrev.','Custo','Custo/kg','Cliente','Resultado'].concat(LC.mais?['Faturamento']:[]);
+    const cabF=['Ações','Lote','Status','Biometria','Biomassa','População despescada','FCA','Sobrev.','Custo','Custo/kg','Cliente','Faturamento','Resultado'];
+    corpo=G.map(g=>{const k=String(g.p._id),ab=LC.ab.has(k);
+      return '<tr>'+td('<span style="white-space:nowrap">'+btnA(k,ab)+' <button class="btn pq sec" data-lv="'+esc(k)+'">•••</button></span>')+td('<b>'+esc(g.nome)+'</b><br><small>'+esc(g.nome)+' (despescado em '+df(g.ult)+')</small>')+td('Lote pai')+td(nf(g.bio,2)+' g')+td(nf(g.bm,2)+' kg')+td(nf(g.pop)+' un')+td(g.fca!=null?nf(g.fca,2):'-')+td(pct(g.sob))+td(rs(g.custo))+td(g.ckg!=null?rs(g.ckg):'-')+td('-')+td(res(g.res,g.fat))+(LC.mais?td(rs(g.fat)):'')+'</tr>'+
+      (ab?'<tr><td colspan="'+cab.length+'" style="padding:0"><table class="t" style="background:#eef3f6"><thead><tr>'+cabF.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+g.V.map(({v,l})=>{const R=resumoVend([v]);
+        return '<tr>'+td('<button class="btn pq sec" data-lvd="'+esc(v._id)+'">•••</button>')+td('<b>'+esc(l.nome_lote)+'</b><br><small>'+esc(l.nome_lote)+' (despescado em '+df(d10(v.data_despesca||v.data_venda))+')</small>')+td(/^C|total/i.test(v.os_tipo_despesca||'')?'Total':'Parcial')+td(nf(+v.biometria||R.bio,2)+' g')+td(nf(R.bm,2)+' kg')+td(nf(R.pop)+' un')+td(R.fca!=null?nf(R.fca,2):'-')+td(pct(sobEst(l)))+td(rs(R.custo))+td(R.ckg!=null?rs(R.ckg):'-')+td(esc(nomeP(v.fk_comprador)))+td(rs(R.fat))+td(res(R.res,R.fat))+'</tr>'}).join('')+'</tbody></table></td></tr>':'')}).join('')}
+  el.innerHTML='<div class="cab"><h2>Lote completo ('+(LC.modo==='pov'?'povoado':'vendido')+')</h2></div>'+
+    '<div class="acoes" style="justify-content:flex-end"><select id="lct" style="max-width:180px"><option value="">Tipo do tanque</option>'+tipos.map(t=>'<option'+(t===LC.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select><span class="seg" style="display:inline-flex"><button data-lm="pov" class="'+(LC.modo==='pov'?'on':'')+'">Lotes povoados</button><button data-lm="vend" class="'+(LC.modo==='vend'?'on':'')+'">Lotes vendidos</button></span></div>'+
+    '<div class="caixa"><div class="acoes">'+(LC.modo==='pov'?'<button class="btn" id="lcn">Novo Lote</button><button class="btn sec" id="lcb" title="Relatório de biometria">⚖️</button><button class="btn xls" id="lcx" title="Excel">'+IC.xls+'</button><span style="flex:1"></span><input id="lcq" placeholder="Digite o lote" value="'+esc(LC.q)+'" style="max-width:200px">':'<span style="flex:1"></span><select id="lcs" style="max-width:220px"><option value="">Selecione o lote</option>'+pais.map(p=>'<option'+(p.nome_lote===LC.q?' selected':'')+'>'+esc(p.nome_lote)+'</option>').join('')+'</select>')+
+    '<button class="btn pq sec" id="lcm" title="'+(LC.mais?'Menos colunas':'Mais colunas')+'">'+(LC.mais?'⊖':'⊕')+'</button></div>'+
+    '<div class="tw">'+(G.length?'<table class="t"><thead><tr>'+cab.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+corpo+'</tbody></table>':'<div class="vazio">'+(LC.modo==='pov'?'Nenhum lote povoado.':'Não há lotes vendidos')+'</div>')+'</div></div>';
+  const q=s=>el.querySelector(s);
+  el.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{LC.modo=b.dataset.lm;LC.ab.clear();LC.q='';NAV.re()});
+  q('#lct').onchange=e=>{LC.tipo=e.target.value;NAV.re()};q('#lcm').onclick=()=>{LC.mais=!LC.mais;NAV.re()};
+  if(q('#lcq'))q('#lcq').onchange=e=>{LC.q=e.target.value.trim();NAV.re()};if(q('#lcs'))q('#lcs').onchange=e=>{LC.q=e.target.value;NAV.re()};
+  if(q('#lcn'))q('#lcn').onclick=()=>novoLote();if(q('#lcb'))q('#lcb').onclick=()=>relatorioBiometria('geral');
+  if(q('#lcx'))q('#lcx').onclick=()=>baixarXlsx('Lote completo','Lote completo',[cab.slice(1),...G.map(g=>[g.nome,g.forn,g.cult,g.bio!=null?+g.bio.toFixed(2):null,+g.bm.toFixed(2),g.pop,g.desp,g.fca!=null?+g.fca.toFixed(2):null,g.sob!=null?+(g.sob*100).toFixed(2):null,g.rest!=null?+(g.rest*100).toFixed(2):null,+g.cus.toFixed(2),g.ckg!=null?+g.ckg.toFixed(2):null].concat(LC.mais?[+g.fat.toFixed(2),+g.res.toFixed(2)]:[]))]);
+  el.querySelectorAll('[data-lx]').forEach(b=>b.onclick=()=>{const k=b.dataset.lx;LC.ab.has(k)?LC.ab.delete(k):LC.ab.add(k);NAV.re()});
+  el.querySelectorAll('[data-lp]').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=get('lote',b.dataset.lp);menuFlutuante(b,[{t:'Informações iniciais',fn:()=>infoIniciaisLote(p)},{t:'Relatório',fn:()=>relatorioCustosLote(p)}])});
+  el.querySelectorAll('[data-lf]').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoes(get('lote',b.dataset.lf),b)});
+  el.querySelectorAll('[data-lv]').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=get('lote',b.dataset.lv);menuFlutuante(b,[{t:'Informações iniciais',fn:()=>infoIniciaisLote(p)},{t:'Relatórios',fn:()=>relatorioCustosLote(p)}])});
+  el.querySelectorAll('[data-lvd]').forEach(b=>b.onclick=e=>{e.stopPropagation();const v=get('lotevendidos',b.dataset.lvd),l=get('lote',v.fk_lote);if(!l)return aviso('Lote não encontrado.',true);menuFlutuante(b,[{t:'Relatórios',fn:()=>relatoriosVenda(l)},{t:'Histórico de ajustes',fn:()=>historicoAjustes(l)},{t:'Informações iniciais',fn:()=>infoIniciaisLote(l)},{t:'Lotes vendidos',fn:()=>lotesVendidosLote(l)}])});
 }
 
 /* ---------- Tanques ---------- */
