@@ -878,7 +878,7 @@ const MENU_LAT=[
  {t:'Painel inicial',e:'📊',fn:null},
  {t:'Manejos',e:'📋',fn:()=>telaManejos,sub:[['Nutrição','🌾',()=>telaNutricao],['Análise de água','💧',()=>telaAgua],['Biometria','⚖️',()=>telaBiometria],['Despesca','🎣',()=>telaDespesca],['Transferência','🔄',()=>telaTransferencia],['Fertilização e calagem','🧪',()=>telaCalagem],['Mortalidade','📉',()=>telaMortalidade]]},
  {t:'Estoque',e:'📦',fn:()=>telaEstoque},
- {t:'Lotes',e:'🐟',fn:()=>telaLotesMenu,sub:[['Lotes por tanque','🐟',()=>telaLotesTanque],['Lote completo','📈',()=>telaLoteCompleto],['Novo lote','➕',null]]},
+ {t:'Lotes',e:'🐟',fn:()=>telaLotesMenu,sub:[['Lotes por tanque','🐟',()=>telaPainel],['Lote completo','📈',()=>telaLoteCompleto],['Novo lote','➕',null]]},
  {t:'Tanques',e:'🌊',fn:()=>telaTanques},
  {t:'Comercial',e:'💰',fn:()=>telaComercial,sub:[['Lotes vendidos','🧾',()=>telaVendidos],['Fluxo de caixa','💵',()=>telaFluxo],['Contas bancárias','🏦',()=>telaContas],['Recibos','📄',()=>telaRecibos],['Notas fiscais (NF-e)','🧾',()=>telaNotas]]},
  {t:'Relatórios',e:'📈',fn:()=>telaRelatorios,sub:[['DRE','🏛️',()=>telaDRE],['DFC','💵',()=>telaDFC],['Custos de produção','📊',()=>telaCustosProd],['Custos por lote','🐟',()=>telaCustosLote],['Biometria por tanque','⚖️',()=>telaBiometriaTanque],['Gráficos','📊',()=>telaGraficosRel],['Análise comparativa','📈',()=>(el=>analiseComparativa(el,{vendidos:true}))]]},
@@ -1101,7 +1101,7 @@ function telaManejos(el){menu(el,[
   {t:'Mortalidade',e:'📉',c:'c7',fn:telaMortalidade},{t:'Transferência',e:'🔄',c:'c3',fn:telaTransferencia},
   {t:'Despesca',e:'🎣',c:'c6',fn:telaDespesca},{t:'Fertilização e calagem',e:'🧪',c:'c10',fn:telaCalagem},
   {t:'Análise de água',e:'💧',c:'c1',fn:telaAgua}])}
-function telaLotesMenu(el){menu(el,[{t:'Lotes por tanque',e:'🐟',c:'c2',fn:telaLotesTanque},{t:'Lote completo',e:'📈',c:'c1',fn:telaLoteCompleto},{t:'Novo lote',s:'POVOAMENTO',e:'➕',c:'c4',fn:e=>{NAV.voltar();novoLote()}}])}
+function telaLotesMenu(el){menu(el,[{t:'Lotes por tanque',e:'🐟',c:'c2',fn:telaPainel},{t:'Lote completo',e:'📈',c:'c1',fn:telaLoteCompleto},{t:'Novo lote',s:'POVOAMENTO',e:'➕',c:'c4',fn:e=>{NAV.voltar();novoLote()}}])}
 function telaComercial(el){menu(el,[{t:'Lotes vendidos',e:'🧾',c:'c6',fn:telaVendidos},{t:'Fluxo de caixa',e:'💵',c:'c4',fn:telaFluxo},{t:'Contas bancárias',e:'🏦',c:'c1',fn:telaContas},{t:'Recibos',e:'📄',c:'c5',fn:telaRecibos},{t:'Notas fiscais (NF-e)',e:'🧾',c:'c2',fn:telaNotas}])}
 function telaCadastros(el){menu(el,[{t:'Parceiros',e:'🤝',c:'c2',fn:telaParceiros},{t:'Colaboradores',e:'👥',c:'c3',fn:telaColab},{t:'Minha fazenda',e:'🏡',c:'c4',fn:telaMinhaFazenda},{t:'Tanques e linhas',e:'🌊',c:'c1',fn:telaTanques},{t:'Produtos do estoque',e:'📦',c:'c5',fn:telaEstoque},{t:'Parâmetros da água',e:'💧',c:'c4',fn:telaParametros},{t:'Logs dos usuários',e:'📜',c:'c6',fn:telaLogs},{t:'Configurações',e:'⚙️',c:'c8',fn:telaConfig}])}
 
@@ -1412,7 +1412,8 @@ function lotesPainel(box){
     return;
   }
   const D=Object.fromEntries(colsPainelDef());const cols=colsPainel().filter(n=>D[n]).map(n=>D[n]);
-  tabela(lc,{titulo:'Painel · Lotes povoados',linhas:()=>povoados(),
+  const bq=l=>{const q=(PAINEL.q||'').trim().toLowerCase();if(!q)return true;const t=get('viveiros',l.fk_tanque);return [nomeT(l.fk_tanque),l.nome_lote,PAI_NOME(l),nomeP(l.fk_parceiro),linhaDe(t),l.os_fase||''].join(' ').toLowerCase().includes(q)};
+  tabela(lc,{titulo:'Painel · Lotes povoados',linhas:()=>povoados().filter(bq),
    filtros:[{k:'lo',t:'Lote',f:l=>PAI_NOME(l)},{k:'lpt',t:'Lote por tanque',f:l=>l.nome_lote},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},{k:'li',t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque))},{k:'fa',t:'Fase',f:l=>l.os_fase||''},{k:'ti',t:'Tipo dos tanques',f:l=>(get('viveiros',l.fk_tanque)||{}).os_tipo_tanque||''}],
    colunas:[acoesCol,{t:'Tanque',f:l=>nomeT(l.fk_tanque)},...cols],
    extras:L=>'<label class="chk" style="margin:0 0 8px"><input type="checkbox" id="slall"'+(L.length&&L.every(l=>SELP.has(String(l._id)))?' checked':'')+'> Selecionar todos os tanques</label>',
@@ -1422,6 +1423,7 @@ function lotesPainel(box){
      tb.querySelectorAll('.pz').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();precoLote(get('lote',a.dataset.id))});
      const a=lc.querySelector('#slall');if(a)a.onchange=()=>{lc.querySelectorAll('.slp').forEach(c=>{c.checked=a.checked;a.checked?SELP.add(c.dataset.id):SELP.delete(c.dataset.id)});pintarKpis()};
    }});
+  {const f0=lc.querySelector('#fl');if(f0&&!lc.querySelector('#pbq')){f0.insertAdjacentHTML('afterbegin','<div class="f" style="flex-basis:100%"><input id="pbq" placeholder="🔍 Buscar tanque, lote, fornecedor, linha, fase..." value="'+esc(PAINEL.q||'')+'"></div>');let tq_;lc.querySelector('#pbq').oninput=e=>{PAINEL.q=e.target.value;clearTimeout(tq_);tq_=setTimeout(()=>{NAV.re();setTimeout(()=>{const i=document.querySelector('#pbq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},30)},350)}}}
   /* filtros recolhidos atrás do botão "Filtros", como no MP */
   const fl=lc.querySelector('#fl');if(fl)fl.style.display=PAINEL_FILTROS?'':'none';
 }
