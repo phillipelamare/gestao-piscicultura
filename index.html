@@ -512,9 +512,9 @@ $('#barra').onclick=()=>NAV.voltar();$('#volta').onclick=()=>NAV.voltar();$('#at
 /* =================== Relatórios (DRE, custos de produção e custos por lote) =================== */
 const MESES_C=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 function seletorAno(el,cb){const anos=[...new Set(all('fluxocaixa').map(f=>d10(f.data_cobranca||f.data_entrada).slice(0,4)).filter(Boolean))].sort().reverse();const a0=String(new Date().getFullYear());if(!anos.includes(a0))anos.unshift(a0);
-  el.innerHTML='<div class="acoes"><label style="display:flex;gap:6px;align-items:center">Ano <select id="ano" class="selr">'+anos.map(a=>'<option>'+a+'</option>').join('')+'</select></label><label style="display:flex;gap:6px;align-items:center">Regime <select id="reg" class="selr"><option value="comp">Competência (data de cobrança)</option><option value="caixa">Caixa (data do pagamento)</option></select></label></div><div id="rr"></div>';
+  el.innerHTML='<div class="acoes"><label style="display:flex;gap:6px;align-items:center">Ano <select id="ano" class="selr">'+anos.map(a=>'<option>'+a+'</option>').join('')+'</select></label><label style="display:flex;gap:6px;align-items:center">Regime <select id="reg" class="selr"><option value="real">Realizado (pagos, pela data de cobrança — como no MP)</option><option value="comp">Competência (data de cobrança)</option><option value="caixa">Caixa (data do pagamento)</option></select></label></div><div id="rr"></div>';
   const go=()=>cb(el.querySelector('#ano').value,el.querySelector('#reg').value,el.querySelector('#rr'));el.querySelector('#ano').onchange=go;el.querySelector('#reg').onchange=go;go()}
-const dataReg=(f,reg)=>reg==='caixa'?(['Pago','Recebido'].includes(f.os_status)?d10(f.data_pagamento):''):d10(f.data_cobranca||f.data_entrada);
+const dataReg=(f,reg)=>reg==='real'?(['Pago','Recebido'].includes(f.os_status)?d10(f.data_cobranca||f.data_entrada):''):reg==='caixa'?(['Pago','Recebido'].includes(f.os_status)?d10(f.data_pagamento):''):d10(f.data_cobranca||f.data_entrada);
 function tabMeses(rr,titulo,linhas){/* linhas: [{t, v:[12], cls}] */
   rr.innerHTML='<div class="tw"><table class="t rel"><thead><tr><th>'+esc(titulo)+'</th>'+MESES_C.map(m=>'<th class="n">'+m+'</th>').join('')+'<th class="n">Total</th></tr></thead><tbody>'+
    linhas.map(l=>l.cls==='cab'?'<tr class="cab"><td colspan="14">'+esc(l.t)+'</td></tr>':'<tr class="'+(l.cls||'')+'"><td>'+esc(l.t)+'</td>'+l.v.map(v=>'<td class="n'+(v<0?' neg':'')+'">'+(v?(l.kg?nf(v,0):rs(v)):'–')+'</td>').join('')+'<td class="n'+(l.v.reduce((a,b)=>a+b,0)<0?' neg':'')+'"><b>'+(l.kg?nf(l.v.reduce((a,b)=>a+b,0),0):rs(l.v.reduce((a,b)=>a+b,0)))+'</b></td></tr>').join('')+'</tbody></table></div>'}
@@ -522,9 +522,13 @@ function telaDRE(el){seletorAno(el,(ano,reg,rr)=>{
   const F=all('fluxocaixa').filter(f=>dataReg(f,reg).slice(0,4)===ano);
   const soma=cats=>{const v=Array(12).fill(0);F.filter(f=>cats.includes(f.os_categoria)).forEach(f=>{v[+dataReg(f,reg).slice(5,7)-1]+=(f.os_tipo_fluxo==='Entrada'?1:-1)*(+f.valor||0)});return v};
   const add=(...xs)=>Array(12).fill(0).map((_,i)=>xs.reduce((a,x)=>a+x[i],0));
-  const rec=soma(['Receitas operacionais']),dvd=soma(['Despesas variáveis diretas']),mc=add(rec,dvd),vi=soma(['Variáveis indiretas']),df_=soma(['Despesas fixas']),ro=add(mc,vi,df_),fin=soma(['Despesas financeiras']),imp=soma(['Impostos']),nop=soma(['Entradas não operacionais','Saídas não operacionais']),rl=add(ro,fin,imp,nop),inv=soma(['Investimentos']);
-  tabMeses(rr,'DRE '+ano,[{t:'(+) Receitas operacionais',v:rec},{t:'(−) Despesas variáveis diretas',v:dvd},{t:'= Margem de contribuição',v:mc,cls:'sub'},{t:'(−) Variáveis indiretas',v:vi},{t:'(−) Despesas fixas',v:df_},{t:'= Resultado operacional',v:ro,cls:'sub'},{t:'(−) Despesas financeiras',v:fin},{t:'(−) Impostos',v:imp},{t:'(±) Não operacionais',v:nop},{t:'= Resultado líquido',v:rl,cls:'tot'},{t:'Investimentos (fora do resultado)',v:inv,cls:'inv'},{t:'= Resultado após investimentos',v:add(rl,inv),cls:'tot'}]);
-  rr.insertAdjacentHTML('beforeend','<div class="dica">'+(reg==='caixa'?'Regime de caixa: só lançamentos pagos/recebidos, pela data do pagamento.':'Regime de competência: todos os lançamentos, pela data de cobrança.')+' Despesas e investimentos aparecem negativos.</div>')})}
+  /* estrutura do DRE do Meu Pescado (valores positivos; linhas (-) subtraem) */
+  const P=(c,sg)=>soma(c).map(v=>v*sg),sub=(a,...bs)=>a.map((v,i)=>bs.reduce((x,b)=>x-b[i],v));
+  const R=P(['Receitas operacionais'],1),I=P(['Impostos'],-1),RL=sub(R,I),DV=P(['Despesas variáveis diretas'],-1),MC=sub(RL,DV),DF=P(['Despesas fixas'],-1),FIN=P(['Despesas financeiras'],-1),G1=sub(MC,DF,FIN),VI=P(['Variáveis indiretas'],-1),EB=sub(G1,VI),INV=P(['Investimentos'],-1),GCO=sub(EB,INV),ENO=P(['Entradas não operacionais'],1),SNO=P(['Saídas não operacionais'],-1),GC=sub(GCO,SNO).map((v,i)=>v+ENO[i]),IR=P(['IRPJ'],-1),CS=P(['CSLL'],-1),GCL=sub(GC,IR,CS);
+  const DT=add(DV,DF,FIN,VI,SNO),IT=add(I,IR,CS),ST=sub(add(R,ENO),DT,IT,INV);
+  tabMeses(rr,'DRE '+ano,[{t:'(+) Receitas operacionais',v:R},{t:'(-) Impostos',v:I},{t:'(=) Receita líquida',v:RL,cls:'sub'},{t:'(-) Despesas variáveis diretas',v:DV},{t:'(=) Margem de contribuição/Lucro bruto',v:MC,cls:'sub'},{t:'(-) Despesas fixas',v:DF},{t:'(-) Despesas financeiras',v:FIN},{t:'(=) Geração de caixa antes das despesas',v:G1,cls:'sub'},{t:'(-) Variáveis indiretas',v:VI},{t:'Geração de caixa operacional/EBITDA',v:EB,cls:'sub'},{t:'(-) Investimentos',v:INV},{t:'(=) Geração de caixa operacional',v:GCO,cls:'sub'},{t:'(+) Entradas não operacionais',v:ENO},{t:'(-) Saídas não operacionais',v:SNO},{t:'(=) Geração de caixa',v:GC,cls:'sub'},{t:'(-) IRPJ',v:IR},{t:'(-) CSLL',v:CS},{t:'(=) Geração de caixa líquido',v:GCL,cls:'tot'},
+    {t:'Totais',v:Array(12).fill(0),cls:'cab'},{t:'(+) Receita totais',v:add(R,ENO)},{t:'(-) Despesas totais',v:DT},{t:'(-) Impostos totais',v:IT},{t:'(-) Investimentos totais',v:INV},{t:'(=) Saldo total',v:ST,cls:'tot'}]);
+  rr.insertAdjacentHTML('beforeend','<div class="dica">'+(reg==='real'?'Realizado (padrão do Meu Pescado): só lançamentos pagos/recebidos, no mês da data de cobrança.':reg==='caixa'?'Regime de caixa: só lançamentos pagos/recebidos, pela data do pagamento.':'Regime de competência: todos os lançamentos, pela data de cobrança.')+'</div>')})}
 function telaCustosProd(el){seletorAno(el,(ano,reg,rr)=>{
   const F=all('fluxocaixa').filter(f=>f.os_tipo_fluxo==='Saída'&&dataReg(f,reg).slice(0,4)===ano);
   const cats=[...new Set(F.map(f=>subcatDe(f)||f.os_categoria||'Sem categoria'))].sort((a,b)=>a.localeCompare(b,'pt'));
@@ -710,15 +714,31 @@ function relatorioDespescasParceiros(){const H=[['1','Último mês'],['3','Últi
   pinta()}
 /* DFC: entradas e saídas realizadas por mês e categoria */
 function telaDFC(el){const ano0=hoje().slice(0,4);let ano=ano0;const M=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  const pinta=()=>{const R=all('fluxocaixa').filter(f=>!f.excluido&&['Pago','Recebido'].includes(f.os_status)&&d10(f.data_pagamento||f.data_cobranca).slice(0,4)===ano);
-    const grupos=new Map();R.forEach(f=>{const tp=f.os_tipo_fluxo==='Entrada'?'Entradas':'Saídas';const c=f.os_categoria||'Outros';const k=tp+'|'+c;const m=+d10(f.data_pagamento||f.data_cobranca).slice(5,7)-1;if(!grupos.has(k))grupos.set(k,Array(12).fill(0));grupos.get(k)[m]+=+f.valor||0});
-    const lin=tp=>[...grupos.entries()].filter(([k])=>k.startsWith(tp)).sort();const soma=tp=>{const a=Array(12).fill(0);lin(tp).forEach(([,v])=>v.forEach((x,i)=>a[i]+=x));return a};
-    const E=soma('Entradas'),S=soma('Saídas'),L=E.map((x,i)=>x-S[i]);let ac=0;const AC=L.map(x=>ac+=x);
-    const row=(t,v,cl)=>'<tr'+(cl?' class="'+cl+'"':'')+'><td>'+t+'</td>'+v.map(x=>'<td class="n">'+(x?rs(x):'-')+'</td>').join('')+'<td class="n"><b>'+rs(v.reduce((a,b)=>a+b,0))+'</b></td></tr>';
-    el.querySelector('#dfcb').innerHTML='<div class="tw"><table class="t"><thead><tr><th>Categoria</th>'+M.map(m=>'<th class="n">'+m+'</th>').join('')+'<th class="n">Total</th></tr></thead><tbody>'+row('<b>Entradas</b>',E,'tot')+lin('Entradas').map(([k,v])=>row('&nbsp;&nbsp;'+esc(k.split('|')[1]),v)).join('')+row('<b>Saídas</b>',S,'tot')+lin('Saídas').map(([k,v])=>row('&nbsp;&nbsp;'+esc(k.split('|')[1]),v)).join('')+row('<b>Geração de caixa do mês</b>',L,'tot')+'<tr class="tot"><td><b>Saldo acumulado no ano</b></td>'+AC.map(x=>'<td class="n">'+rs(x)+'</td>').join('')+'<td></td></tr></tbody></table></div><p><small>ⓘ Considera somente lançamentos realizados (pagos e recebidos), pela data de pagamento.</small></p>';
-    el.querySelector('#dfcx').onclick=()=>baixarXlsx('DFC '+ano,'DFC',[['Categoria',...M,'Total'],['Entradas',...E,E.reduce((a,b)=>a+b,0)],...lin('Entradas').map(([k,v])=>['  '+k.split('|')[1],...v,v.reduce((a,b)=>a+b,0)]),['Saídas',...S,S.reduce((a,b)=>a+b,0)],...lin('Saídas').map(([k,v])=>['  '+k.split('|')[1],...v,v.reduce((a,b)=>a+b,0)]),['Geração de caixa',...L,L.reduce((a,b)=>a+b,0)],['Saldo acumulado',...AC,'']])};
-  const anos=[...new Set(all('fluxocaixa').map(f=>d10(f.data_pagamento||f.data_cobranca).slice(0,4)).filter(Boolean).concat([ano0]))].sort().reverse();
-  el.innerHTML='<div class="acoes"><div class="f" style="max-width:160px"><label>Ano</label>'+selHtml('dfca',anos.map(a=>({v:a,t:a})),ano)+'</div><button class="btn branco" id="dfcx">⬇ Excel</button></div><div id="dfcb"></div>';
+  /* estrutura do DFC do Meu Pescado: realizado (pagos/recebidos) no mês da data de cobrança, seções por categoria com as subcategorias */
+  let LIN=[];
+  const pinta=()=>{const R=all('fluxocaixa').filter(f=>!f.excluido&&dataReg(f,'real').slice(0,4)===ano);
+    const cat=f=>f.os_categoria||principalDe(subcatDe(f))||'';const Z=()=>Array(12).fill(0);
+    const V=(ok)=>{const v=Z();R.forEach(f=>{if(ok(f))v[+dataReg(f,'real').slice(5,7)-1]+=+f.valor||0});return v};
+    const ent=f=>f.os_tipo_fluxo==='Entrada';const add=(...xs)=>Z().map((_,i)=>xs.reduce((a,x)=>a+x[i],0));
+    const FAT=V(f=>ent(f)&&cat(f)==='Receitas operacionais'),OUT=V(f=>ent(f)&&!['Receitas operacionais','Entradas não operacionais'].includes(cat(f))),RB=add(FAT,OUT);
+    const IMP=V(f=>!ent(f)&&cat(f)==='Impostos'),LB=RB.map((x,i)=>x-IMP[i]),MB=LB.map((x,i)=>RB[i]?x/RB[i]:null);
+    const L=[{t:'(+) Faturamento total',v:FAT},{t:'(+) Outras entradas',v:OUT},{t:'(=) RECEITA BRUTA',v:RB,c:'tot'},{t:'(-) impostos',v:IMP},{t:'(=) Lucro bruto',v:LB},{t:'(=) MARGEM BRUTA',v:MB,pc:1,c:'tot'}];
+    const SEC=[['RECEITAS OPERACIONAIS','Receitas operacionais'],['DESPESAS VARIÁVEIS DIRETAS','Despesas variáveis diretas'],['DESPESAS FIXAS','Despesas fixas'],['INVESTIMENTOS','Investimentos'],['DESPESAS FINANCEIRAS','Despesas financeiras'],['VARIÁVEIS INDIRETAS','Variáveis indiretas']];
+    const desp=[];
+    SEC.forEach(([t,c])=>{const tot=V(f=>!ent(f)&&cat(f)===c);desp.push(tot);L.push({t:'(-) '+t,v:tot,c:'sec'});SUBCAT.filter(x=>x[1]===c&&x[0]!=='Pedido').map(x=>x[0]).sort((a,b)=>a.localeCompare(b,'pt')).forEach(sc=>L.push({t:'(-) '+sc,v:V(f=>!ent(f)&&cat(f)===c&&subcatDe(f)===sc),sub:1}))});
+    const ENO=V(f=>ent(f)&&cat(f)==='Entradas não operacionais'),SNO=V(f=>!ent(f)&&cat(f)==='Saídas não operacionais');desp.push(SNO);
+    L.push({t:'(-) ENTRADAS NÃO OPERACIONAIS',v:ENO,c:'sec'},{t:'(-) SAÍDAS NÃO OPERACIONAIS',v:SNO,c:'sec'});
+    const DC=add(...desp),LL=LB.map((x,i)=>x+ENO[i]-DC[i]),ML=LL.map((x,i)=>RB[i]?x/RB[i]:null);
+    L.push({t:'(=) DESPESAS E CUSTOS',v:DC,c:'tot'},{t:'(=) LUCRO LÍQUIDO',v:LL,c:'tot'},{t:'(=) MARGEM LÍQUIDA',v:ML,pc:1,c:'tot'});LIN=L;
+    const tot=l=>l.pc?(()=>{const rb=RB.reduce((a,b)=>a+b,0);const n=l.t.includes('BRUTA')?LB.reduce((a,b)=>a+b,0):LL.reduce((a,b)=>a+b,0);return rb?n/rb:null})():l.v.reduce((a,b)=>a+b,0);
+    const fmt=(x,l)=>l.pc?(x==null?'-':nf(x*100,2)+'%'):(x?rs(x):'-');
+    el.querySelector('#dfcb').innerHTML='<h3 style="margin:4px 0">DFC '+ano+'</h3><div class="tw"><table class="t rel"><thead><tr><th></th>'+M.map(m=>'<th class="n">'+m+'/'+ano+'</th>').join('')+'<th class="n" style="background:#ff6c00;color:#fff">Total de '+ano+'</th></tr></thead><tbody>'+
+      L.map(l=>'<tr class="'+(l.c==='tot'?'sub':l.c==='sec'?'cab2':'')+'"'+(l.c==='sec'?' style="background:#dde6ec;font-weight:600"':'')+'><td'+(l.sub?' style="padding-left:18px"':'')+'>'+esc(l.t)+'</td>'+l.v.map(x=>'<td class="n">'+fmt(x,l)+'</td>').join('')+'<td class="n"><b>'+fmt(tot(l),l)+'</b></td></tr>').join('')+'</tbody></table></div><p><small>ⓘ Como no Meu Pescado: somente lançamentos pagos e recebidos, no mês da data de cobrança.</small></p>';
+    const linhasX=()=>[['',...M.map(m=>m+'/'+ano),'Total de '+ano],...LIN.map(l=>[l.t,...l.v.map(x=>l.pc?(x==null?'':+(x*100).toFixed(2)):+(+x).toFixed(2)),l.pc?(tot(l)==null?'':+(tot(l)*100).toFixed(2)):+tot(l).toFixed(2)])];
+    el.querySelector('#dfcx').onclick=()=>baixarXlsx('DFC '+ano,'DFC',linhasX());
+    el.querySelector('#dfcp').onclick=async()=>{try{const {doc,cab}=await pdfNovo('DFC '+ano,{orientation:'landscape'});cab();const X=linhasX();doc.autoTable({startY:26,margin:{top:26,left:4,right:4},head:[X[0]],body:X.slice(1).map((r,i)=>r.map((v,j)=>j===0?v:(v===''?'-':LIN[i].pc?nf(v,2)+'%':(v?rs(v):'-')))),styles:{fontSize:5,cellPadding:0.7,halign:'right'},columnStyles:{0:{halign:'left',cellWidth:42}},headStyles:{fillColor:[12,71,97],fontSize:5,halign:'center'},didDrawPage:d=>{if(d.pageNumber>1)cab()}});await compartilhar(doc.output('blob'),'DFC '+ano+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}};
+  const anos=[...new Set(all('fluxocaixa').map(f=>d10(f.data_cobranca||f.data_pagamento).slice(0,4)).filter(Boolean).concat([ano0]))].sort().reverse();
+  el.innerHTML='<div class="acoes"><div class="f" style="max-width:160px"><label>Ano</label>'+selHtml('dfca',anos.map(a=>({v:a,t:a})),ano)+'</div><button class="btn branco" id="dfcx">⬇ Excel</button><button class="btn pdf" id="dfcp">Baixar PDF</button></div><div id="dfcb"></div>';
   el.querySelector('#dfca').onchange=e=>{ano=e.target.value;pinta()};pinta()}
 
 /* =================== NF-e: importação de XML (notas de compra) =================== */
@@ -2897,12 +2917,13 @@ function biometriaPorIgual(){
 let CALV='tanques';
 const estCal=e=>['Calcário','Fertilizante','Sanitário'].includes(e.os_tipo_estoque);
 const calsLote=l=>all('calcario').filter(r=>!r.excluido&&String(r.fk_lote)===String(l._id)).sort((a,b)=>d10(a.data).localeCompare(d10(b.data))||String(a['Created Date']||'').localeCompare(String(b['Created Date']||'')));
-const unE=e=>(e&&(e.os_unidade||e.unidade))||'kg';
+const unE=e=>String((e&&(e.os_unidade||e.unidade))||'kg').split(' - ')[0].trim()||'kg';
 function telaCalagem(el){if(CALV==='lanc')return telaCalagemLanc(el);
-  const U=l=>calsLote(l).slice(-1)[0];
+  /* como no MP: data mais recente; empate no mesmo dia fica com o primeiro cadastrado */
+  const U=l=>{const c=calsLote(l);if(!c.length)return undefined;const d=d10(c[c.length-1].data);return c.find(x=>d10(x.data)===d)};
   tabela(el,{titulo:'Fertilização/Calagem',acoes:'<button class="btn" id="cxp">Fertilização/Calagem express</button><button class="btn" id="cpr">Fertilização/Calagem proporcional</button><button class="btn" id="cig">Fertilização/Calagem por igual</button><button class="btn sec" id="cpp" title="Fertilização/Calagem por período">🕘 Por período</button><button class="btn sec" id="cvl">Todos os lançamentos ▶</button>',
    linhas:()=>povoados().filter(l=>U(l)),filtros:[{k:'tq',t:'Escolha o tanque',f:l=>nomeT(l.fk_tanque)}],ord:0,dir:1,
-   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Último cadastro',f:l=>d10(U(l).data),...fDt},{t:'Responsável',f:l=>nomeU(U(l).fk_responsavel)||respMort(U(l))},{t:'Produto',f:l=>nomeE(U(l).fk_estoque)},{t:'Quantidade',f:l=>+U(l).quantidade||0,fmt:(v,l)=>nf(v,2)+(l&&l._id?unE(get('estoque',U(l).fk_estoque)):'kg'),n:1,dec:2},
+   colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Último cadastro',f:l=>d10(U(l).data),...fDt},{t:'Responsável',f:l=>nomeU(U(l).fk_responsavel)||respMort(U(l))},{t:'Produto',f:l=>nomeE(U(l).fk_estoque)},{t:'Quantidade',f:l=>+U(l).quantidade||0,fmt:(v,l)=>nf(v,2)+(l&&l._id?String(unE(get('estoque',U(l).fk_estoque))).split(' - ')[0]:'kg'),n:1,dec:2},
      {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<button class="btn pq sec" data-ca="h" data-l="'+esc(l._id)+'" title="Histórico">🕘</button>':''}]});
   const q=id=>el.querySelector(id);
   q('#cxp').onclick=()=>calagemModo('express');q('#cpr').onclick=()=>calagemModo('proporcional');q('#cig').onclick=()=>calagemModo('igual');q('#cpp').onclick=calagemPorPeriodo;q('#cvl').onclick=()=>{CALV='lanc';NAV.re()};
