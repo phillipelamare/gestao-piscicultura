@@ -395,7 +395,7 @@ const OP={
 };
 
 /* =================== banco de dados =================== */
-const TIPOS=['viveiros','linha1','lote','parceiros1','estoque','pesagem','mortalidade','transferencia_tanque','despesca','lotevendidos','analiseagua','parametrosanaliseagua','calcario','nutri__o','controleestoque','custos2','fluxocaixa','conta_bancaria','user','recibo','config','nfe','ajustelote'];
+const TIPOS=['viveiros','linha1','lote','parceiros1','estoque','pesagem','mortalidade','transferencia_tanque','despesca','lotevendidos','analiseagua','parametrosanaliseagua','calcario','nutri__o','controleestoque','custos2','fluxocaixa','conta_bancaria','user','recibo','config','nfe','ajustelote','desp_oper'];
 const PESADOS=['nutri__o','controleestoque'];
 const DB={m:{},sb:null,fila:ls.get('gp_fila',[]),on:navigator.onLine};
 TIPOS.forEach(t=>DB.m[t]=new Map());
@@ -441,7 +441,7 @@ async function carregar(){
     const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c);
     status(true);marcarAtualizado();enviarFila();
     DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
-      if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo'))NAV.re()}}).subscribe();
+      if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe();
   }catch(e){status(false);aviso('Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.',true)}
 }
 async function buscarHistorico(t,campo,valor,desde,ate){
@@ -3712,103 +3712,129 @@ function telaVendaDireta(el){
   requestAnimationFrame(aj);
 }
 /* ---------- Despesca operacional (beira do tanque) e aprovação ----------
-   Pré-cadastro: NÃO altera lote nem cria despesca. Por enquanto fica guardado neste aparelho (gp_desp_oper), sem ligação com o banco.
-   Fluxo: engenheiro lança os bags → envia para aprovação → revisão/edição → aprovação (prévia da despesca que será lançada no sistema). */
-const DOP={get L(){return ls.get('gp_desp_oper',[])},salva(L){ls.set('gp_desp_oper',L)},um(id){return this.L.find(x=>x.id===id)||null},
-  grava(r){const L=this.L,i=L.findIndex(x=>x.id===r.id);r.atualizado_em=new Date().toISOString();r.atualizado_por=usuario();if(i>=0)L[i]=r;else L.unshift(r);this.salva(L);return r},
-  apaga(id){this.salva(this.L.filter(x=>x.id!==id))}};
-const DOP_ST={rasc:['Em lançamento','t-am'],env:['Aguardando aprovação','t-az'],dev:['Devolvida para correção','t-er'],apr:['Aprovada','t-ok']};
-const dopTag=s=>tg(DOP_ST[s][0],{[DOP_ST[s][0]]:DOP_ST[s][1]});
-const dopNovo=()=>({id:'dop-'+uid(),data:hoje(),lote:'',tanque:'',liquido:false,tara:0,bags:[],obs:'',status:'rasc',resp:usuario(),criado_em:new Date().toISOString()});
+   Pré-cadastro gravado no banco numa área separada (registros tipo 'desp_oper'): NÃO altera lote nem cria despesca.
+   Fluxo do dia: o engenheiro abre um tanque, lança os bags e finaliza (pode editar depois); abre o próximo tanque;
+   no fim transmite os tanques do dia para aprovação → revisão/edição → aprovação (prévia da despesca a lançar). */
+const DOP={get L(){return all('desp_oper')},um(id){return get('desp_oper',id)},
+  grava(r){r.atualizado_por=usuario();const o=salvar('desp_oper',r);return r},apaga(id){return excluir('desp_oper',id)}};
+const DOP_ST={aberto:['Em despesca','t-am'],final:['Finalizado','t-cz'],env:['Aguardando aprovação','t-az'],dev:['Devolvido para correção','t-er'],apr:['Aprovado','t-ok']};
+const dopTag=s=>{const x=DOP_ST[s]||DOP_ST.aberto;return tg(x[0],{[x[0]]:x[1]})};
+const dopNovo=(data,lote)=>{const l=get('lote',lote);return {_id:'dop-'+uid(),data,lote,tanque:l?l.fk_tanque:'',liquido:false,tara:0,bags:[],obs:'',status:'aberto',resp:usuario(),criado_em:new Date().toISOString()}};
 function dopTot(r){let br=0,ta=0,li=0,pe=0,liC=0,sem=0;(r.bags||[]).forEach(b=>{const l=Math.max(0,(+b.bruto||0)-(+b.tara||0));br+=+b.bruto||0;ta+=+b.tara||0;li+=l;if(+b.peixes>0){pe+=+b.peixes;liC+=l}else sem++});
   const med=pe?liC/pe:0;return {n:(r.bags||[]).length,br,ta,li,pe,med,sem,est:sem&&med?Math.round(pe+(li-liC)/med):pe}}
+const dopSoma=L=>L.map(dopTot).reduce((a,t)=>({n:a.n+t.n,li:a.li+t.li,pe:a.pe+t.est}),{n:0,li:0,pe:0});
 function dopPrevia(r){const l=get('lote',r.lote)||{},t=dopTot(r),pop=+l.populacao_atual||0,pe=t.est,bio=+l.biometria||0;
   return {tanque:nomeT(r.tanque||l.fk_tanque),lote:l.nome_lote||'-',data:r.data,tipo:pop>0&&pe>=pop?'Total':'Parcial',pop:pe,kg:t.li,bio:t.med*1000,popAt:pop,bioAt:bio,popRest:Math.max(0,pop-pe),bmRest:Math.max(0,pop-pe)*bio/1000}}
+const dopNomeT=r=>r.tanque?nomeT(r.tanque):'-';
 function cssDop(){if($('#cssDop'))return;const s=document.createElement('style');s.id='cssDop';s.textContent=
-  '.dop-p{margin-bottom:10px}.dop-p h3{font-size:15px;color:#0b5a82}.dop-big{font-size:22px!important;font-weight:700;height:48px}.dop-bt{min-height:46px;font-size:16px;padding:0 18px}'+
+  '.dop-p{margin-bottom:10px}.dop-p h3{font-size:15px;color:#0b5a82;margin:0 0 6px}.dop-big{font-size:22px!important;font-weight:700;height:48px}.dop-bt{min-height:46px;font-size:16px;padding:0 18px}.dop-bt:disabled{opacity:.45;cursor:not-allowed}'+
   '.dop-tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}.dop-k{background:#fff;border:1px solid var(--lin);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}'+
   '.dop-k small{color:#6b7a88;font-size:12px}.dop-k b{font-size:20px;color:#0b3a5a}.dop-k.li{border-color:#27ae60;background:#f1faf4}.dop-k.li b{color:#1d7a43}'+
-  '.dop-ls{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.dop-ls button.on{background:#0f6788;color:#fff}.dop-nota{font-size:12px;color:#8a6100;background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:6px 10px;margin-bottom:10px}';
+  '.dop-ls{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.dop-ls button.on{background:#0f6788;color:#fff}.dop-nota{font-size:12px;color:#8a6100;background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:6px 10px;margin-bottom:10px}'+
+  '.dop-tq{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:12px}.dop-c{border:2px solid var(--lin);border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer;text-align:left;font:inherit}'+
+  '.dop-c:hover{border-color:#0f6788}.dop-c b.n{font-size:20px;color:#0b3a5a}.dop-c .l{display:flex;justify-content:space-between;font-size:13px;color:#556;margin-top:3px}.dop-c.ab{border-color:#e6a23c;background:#fffaf0}';
   document.head.appendChild(s)}
-/* editor comum (engenheiro e aprovação) */
-function dopEditor(box,r,modo,aoMudar){cssDop();const st={ed:null};
+/* editor de um tanque (engenheiro e aprovação) */
+function dopEditor(box,r,modo,aoMudar){cssDop();const st={ed:null};box.setAttribute('data-nore','1');
   const bloq=()=>r.status==='apr'||(modo==='oper'&&r.status==='env');
-  const salva=()=>{DOP.grava(r);aoMudar&&aoMudar()};
-  const ops=()=>{const L=povoados().slice().sort((a,b)=>String(nomeT(a.fk_tanque)).localeCompare(String(nomeT(b.fk_tanque)),'pt',{numeric:true})).map(l=>({v:l._id,t:nomeT(l.fk_tanque)+' – '+l.nome_lote+' ('+nf(l.populacao_atual)+' un · '+nf(l.biometria,0)+' g)'}));
-    if(r.lote&&!L.some(o=>String(o.v)===String(r.lote))){const l=get('lote',r.lote);L.push({v:r.lote,t:nomeT(r.tanque)+' – '+(l?l.nome_lote:'lote')})}return L};
+  const salva=()=>{DOP.grava(r);aoMudar&&aoMudar('salvo')};
   const hora=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
-  const pinta=()=>{const B=bloq(),t=dopTot(r),dis=B?' disabled':'',eb=st.ed?r.bags.find(b=>b.id===st.ed):null,ei=eb?r.bags.indexOf(eb):-1;
+  const pinta=()=>{const B=bloq(),t=dopTot(r),dis=B?' disabled':'',eb=st.ed?r.bags.find(b=>b.id===st.ed):null,ei=eb?r.bags.indexOf(eb):-1,l=get('lote',r.lote);
     const k=(tt,v,s,c)=>'<div class="dop-k'+(c?' '+c:'')+'"><small>'+tt+'</small><b>'+v+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>';
     let h='';
-    if(r.status==='dev'&&r.motivo)h+='<div class="caixa dop-p" style="background:#fdecea;border-color:#e6a19a"><b>Devolvida para correção:</b> '+esc(r.motivo)+'</div>';
-    h+='<div class="caixa dop-p"><div class="form"><div class="f s4"><label>Data da despesca*</label><input type="date" id="dod" value="'+esc(r.data)+'"'+dis+'></div><div class="f s8"><label>Tanque*</label>'+selHtml('dot',ops(),r.lote,'Selecione o tanque').replace('<select','<select'+dis)+'</div></div>'+
-      '<small style="color:#667;display:block;margin-top:6px">Lançado por: <b>'+esc(r.resp||'-')+'</b> · '+dopTag(r.status)+(r.aprovado_por?' · aprovado por <b>'+esc(r.aprovado_por)+'</b> em '+esc(df(d10(r.aprovado_em)))+'':'')+'</small></div>';
+    if(r.status==='dev'&&r.motivo)h+='<div class="caixa dop-p" style="background:#fdecea;border-color:#e6a19a"><b>Devolvido para correção:</b> '+esc(r.motivo)+'</div>';
+    h+='<div class="caixa dop-p"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:18px"><b>Tanque '+esc(dopNomeT(r))+'</b> · '+esc(l?l.nome_lote:'')+(l?' <small style="color:#667">('+nf(l.populacao_atual)+' un · '+nf(l.biometria,0)+' g)</small>':'')+'</span><span>'+dopTag(r.status)+'</span></div>'+
+      '<div class="form" style="margin-top:6px"><div class="f s4"><label>Data da despesca</label><input type="date" id="dod" value="'+esc(r.data)+'"'+(B||modo==='oper'?' disabled':'')+'></div></div>'+
+      '<small style="color:#667;display:block;margin-top:4px">Lançado por: <b>'+esc(r.resp||'-')+'</b>'+(r.aprovado_por?' · aprovado por <b>'+esc(r.aprovado_por)+'</b> em '+esc(df(d10(r.aprovado_em))):'')+'</small></div>';
     if(!B)h+='<div class="caixa dop-p"><h3>'+(eb?'Editando o bag nº '+(ei+1):'Pesagem do bag')+'</h3><label class="chk" style="margin-bottom:6px"><input type="checkbox" id="doliq"'+(r.liquido?' checked':'')+'> O peso informado já é <b>LÍQUIDO</b> (sem tara)</label><div class="form">'+
       (r.liquido?'':'<div class="f s4"><label>Tara do bag (kg)</label><input id="dota" inputmode="decimal" value="'+nf(eb?eb.tara:r.tara,3)+'"></div>')+
       '<div class="f s4"><label>Peixes no bag</label><input id="dope" inputmode="numeric" placeholder="opcional" value="'+(eb&&eb.peixes?eb.peixes:'')+'"></div>'+
-      '<div class="f s4"><label>'+(r.liquido?'Peso LÍQUIDO':'Peso BRUTO')+' do bag (kg)*</label><input id="dopb" class="dop-big" inputmode="decimal" value="'+(eb?nf(eb.bruto+(r.liquido?0:0),3):'')+'"></div></div>'+
+      '<div class="f s4"><label>'+(r.liquido?'Peso LÍQUIDO':'Peso BRUTO')+' do bag (kg)*</label><input id="dopb" class="dop-big" inputmode="decimal" value="'+(eb?nf(eb.bruto,3):'')+'"></div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(eb?'<button class="btn ok dop-bt" id="dosv">✔ Salvar bag</button><button class="btn sec dop-bt" id="docx">Cancelar</button>':'<button class="btn ok dop-bt" id="dola">➕ Lançar bag (Enter)</button>')+'</div></div>';
     h+='<div class="dop-tot">'+k('Bags',nf(t.n))+k('Peixes',t.sem&&t.pe?'≈ '+nf(t.est):nf(t.pe),t.sem&&t.pe?t.sem+' bag(s) sem contagem (estimado pela média)':'')+k('Peso bruto',nf(t.br,3)+' kg')+k('Tara',nf(t.ta,3)+' kg')+k('Peso líquido',nf(t.li,3)+' kg','','li')+k('Peso médio',t.med?nf(t.med*1000,1)+' g':'—',t.med?nf(t.med,3)+' kg por peixe':'informe os peixes nos bags')+'</div>';
     h+='<div class="tw" style="max-height:44vh;margin-bottom:10px">'+(t.n?'<table class="t"><thead><tr><th>Bag</th><th>Hora</th><th class="n">Peixes</th><th class="n">Bruto (kg)</th><th class="n">Tara (kg)</th><th class="n">Líquido (kg)</th><th class="n">Média (g)</th>'+(B?'':'<th>Ações</th>')+'</tr></thead><tbody>'+
-      r.bags.map((b,i)=>({b,i})).reverse().map(({b,i})=>{const l=Math.max(0,b.bruto-b.tara);return '<tr'+(st.ed===b.id?' style="outline:2px solid #e67e22"':'')+'><td>'+(i+1)+'</td><td>'+esc(b.hora||'')+'</td><td class="n">'+(b.peixes?nf(b.peixes):'—')+'</td><td class="n">'+nf(b.bruto,3)+'</td><td class="n">'+nf(b.tara,3)+'</td><td class="n"><b>'+nf(l,3)+'</b></td><td class="n">'+(b.peixes?nf(l/b.peixes*1000,1):'—')+'</td>'+(B?'':'<td style="white-space:nowrap"><button class="btn pq sec" data-be="'+b.id+'" title="Editar bag">✏️</button> <button class="btn pq er" data-bx="'+b.id+'" title="Excluir bag">🗑</button></td>')+'</tr>'}).join('')+'</tbody></table>':'<div class="vazio">Nenhum bag lançado.</div>')+'</div>';
+      r.bags.map((b,i)=>({b,i})).reverse().map(({b,i})=>{const lq=Math.max(0,b.bruto-b.tara);return '<tr'+(st.ed===b.id?' style="outline:2px solid #e67e22"':'')+'><td>'+(i+1)+'</td><td>'+esc(b.hora||'')+'</td><td class="n">'+(b.peixes?nf(b.peixes):'—')+'</td><td class="n">'+nf(b.bruto,3)+'</td><td class="n">'+nf(b.tara,3)+'</td><td class="n"><b>'+nf(lq,3)+'</b></td><td class="n">'+(b.peixes?nf(lq/b.peixes*1000,1):'—')+'</td>'+(B?'':'<td style="white-space:nowrap"><button class="btn pq sec" data-be="'+b.id+'" title="Editar bag">✏️</button> <button class="btn pq er" data-bx="'+b.id+'" title="Excluir bag">🗑</button></td>')+'</tr>'}).join('')+'</tbody></table>':'<div class="vazio">Nenhum bag lançado.</div>')+'</div>';
     h+='<div class="f"><label>Observações</label><textarea id="doob"'+dis+'>'+esc(r.obs||'')+'</textarea></div><div id="doac" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>';
     box.innerHTML=h;const g=s=>box.querySelector(s),ac=g('#doac');
     const bt=(t,c,fn)=>{const b=document.createElement('button');b.className='btn dop-bt '+c;b.textContent=t;b.onclick=fn;ac.appendChild(b)};
     if(modo==='oper'){
-      if(r.status==='rasc'||r.status==='dev'){bt('📤 Enviar para aprovação','ok',enviar);bt('Excluir esta despesca','er',excl)}
-      else if(r.status==='env'){ac.insertAdjacentHTML('beforeend','<span class="msg">Enviada para aprovação. Aguarde a conferência.</span>');bt('Retomar edição','sec',()=>{r.status='rasc';salva();pinta()})}
-      else ac.insertAdjacentHTML('beforeend','<span class="msg">Despesca aprovada.</span>')}
+      if(r.status==='aberto'||r.status==='dev'){bt('✔ Finalizar tanque','ok',finalizar);bt('◀ Tanques do dia','sec',()=>aoMudar&&aoMudar('voltar'));bt('Excluir tanque','er',excl)}
+      else if(r.status==='final'){ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Tanque finalizado. Ainda pode ser editado até a transmissão.</span>');bt('◀ Tanques do dia','ok',()=>aoMudar&&aoMudar('voltar'));bt('Excluir tanque','er',excl)}
+      else if(r.status==='env'){ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Transmitido para aprovação.</span>');bt('◀ Tanques do dia','ok',()=>aoMudar&&aoMudar('voltar'));bt('Retomar edição','sec',()=>{r.status='final';salva();pinta()})}
+      else{ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Aprovado.</span>');bt('◀ Tanques do dia','ok',()=>aoMudar&&aoMudar('voltar'))}}
     else{if(r.status!=='apr'){bt('✅ Aprovar','ok',aprovar);bt('↩ Devolver para correção','sec',devolver);bt('Excluir','er',excl)}else{bt('Reabrir para edição','sec',()=>{r.status='env';delete r.aprovado_por;delete r.aprovado_em;delete r.previa;salva();pinta()});bt('Ver prévia da despesca','sec',()=>verPrevia(false))}}
     if(B)return;
-    g('#dod').onchange=e=>{r.data=e.target.value;salva()};
-    g('#dot').onchange=e=>{const l=get('lote',e.target.value);r.lote=e.target.value;r.tanque=l?l.fk_tanque:'';salva()};
+    if(modo!=='oper')g('#dod').onchange=e=>{r.data=e.target.value;salva()};
     g('#doob').onchange=e=>{r.obs=e.target.value;salva()};
     g('#doliq').onchange=e=>{r.liquido=e.target.checked;salva();pinta();g('#dopb')&&g('#dopb').focus()};
     if(g('#dota'))g('#dota').onchange=e=>{if(!eb){r.tara=num(e.target.value);salva()}};
     const lancar=()=>{const br=num(g('#dopb').value),ta=r.liquido?0:num(g('#dota')?g('#dota').value:0),pe=Math.round(num(g('#dope').value))||0;
       if(!(br>0))return aviso('Informe o peso do bag.',true);if(ta>=br)return aviso('A tara não pode ser igual ou maior que o peso do bag.',true);if(pe<0)return aviso('Quantidade de peixes inválida.',true);
       if(eb){Object.assign(eb,{bruto:br,tara:ta,peixes:pe});st.ed=null}else{if(!r.liquido)r.tara=ta;r.bags.push({id:uid(),bruto:br,tara:ta,peixes:pe,hora:hora()})}
+      if(r.status==='dev'||r.status==='final'){/* mantém a situação; só muda ao finalizar/transmitir */}
       salva();pinta();const p=g('#dopb');p&&p.focus()};
     if(g('#dola'))g('#dola').onclick=lancar;if(g('#dosv'))g('#dosv').onclick=lancar;if(g('#docx'))g('#docx').onclick=()=>{st.ed=null;pinta()};
     ['#dopb','#dope','#dota'].forEach(s=>{const i=g(s);if(i)i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lancar()}}});
     box.querySelectorAll('[data-be]').forEach(b=>b.onclick=()=>{st.ed=b.dataset.be;pinta();const p=g('#dopb');p&&p.focus()});
     box.querySelectorAll('[data-bx]').forEach(b=>b.onclick=()=>{const i=r.bags.findIndex(x=>x.id===b.dataset.bx);confirmar('Excluir o bag nº '+(i+1)+' ('+nf(r.bags[i].bruto,3)+' kg)?',()=>{r.bags.splice(i,1);if(st.ed===b.dataset.bx)st.ed=null;salva();pinta()})})};
-  const valida=()=>{if(!r.data)return 'Informe a data.';if(!r.lote)return 'Escolha o tanque.';if(!r.bags.length)return 'Lance pelo menos um bag.';return ''};
-  const enviar=()=>{const m=valida();if(m)return aviso(m,true);const pv=dopPrevia(r);
-    const ir=()=>{r.status='env';r.enviado_em=new Date().toISOString();delete r.motivo;salva();pinta();aviso('Despesca enviada para aprovação.')};
-    if(pv.popAt&&pv.pop>pv.popAt)return confirmar('A quantidade de peixes ('+nf(pv.pop)+') é maior que a população atual do lote ('+nf(pv.popAt)+'). Enviar mesmo assim?',ir,{sim:'Enviar',cls:'ok'});
-    confirmar('Enviar a despesca do tanque <b>'+esc(pv.tanque)+'</b> ('+nf(dopTot(r).n)+' bags · '+nf(pv.kg,3)+' kg líquidos) para aprovação?',ir,{sim:'Enviar',cls:'ok'})};
-  const excl=()=>confirmar('Excluir esta despesca operacional e todos os bags lançados?',()=>{DOP.apaga(r.id);aoMudar&&aoMudar('excluida')});
+  const finalizar=()=>{if(!r.bags.length)return aviso('Lance pelo menos um bag antes de finalizar o tanque.',true);const pv=dopPrevia(r);
+    const ir=()=>{r.status='final';r.finalizado_em=new Date().toISOString();salva();aviso('Tanque '+pv.tanque+' finalizado.');aoMudar&&aoMudar('voltar')};
+    if(!dopTot(r).pe)return confirmar('Nenhum bag tem a quantidade de peixes. Sem ela não é possível calcular a população despescada nem o peso médio. Finalizar mesmo assim?',ir,{sim:'Finalizar',cls:'ok'});if(pv.popAt&&pv.pop>pv.popAt)return confirmar('A quantidade de peixes ('+nf(pv.pop)+') é maior que a população atual do lote ('+nf(pv.popAt)+'). Finalizar mesmo assim?',ir,{sim:'Finalizar',cls:'ok'});ir()};
+  const excl=()=>confirmar('Excluir o tanque '+esc(dopNomeT(r))+' desta despesca e todos os bags lançados?',()=>{DOP.apaga(r._id);aoMudar&&aoMudar('excluida')});
   const devolver=()=>{const j=janela('Devolver para correção','<div class="f"><label>Motivo / o que corrigir</label><textarea id="dmv"></textarea></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Devolver',c:'ok',fn:f=>{r.status='dev';r.motivo=j.el.querySelector('#dmv').value.trim()||'Conferir os lançamentos.';salva();f();pinta()}}]})};
-  const verPrevia=(aprovando)=>{const pv=aprovando?dopPrevia(r):(r.previa||dopPrevia(r)),kv=(a,b)=>'<div style="display:flex;justify-content:space-between;border-bottom:1px solid #eef2f5;padding:4px 0"><span style="color:#667">'+a+'</span><b>'+b+'</b></div>';
-    const j=janela(aprovando?'Aprovar despesca':'Prévia da despesca aprovada','<p style="margin-top:0">Despesca que será lançada no sistema:</p><div class="caixa">'+kv('Tanque',esc(pv.tanque))+kv('Lote',esc(pv.lote))+kv('Data',df(pv.data))+kv('Tipo',pv.tipo)+kv('População despescada',nf(pv.pop)+' un')+kv('Biomassa despescada (líquida)',nf(pv.kg,3)+' kg')+kv('Biometria média',pv.bio?nf(pv.bio,1)+' g':'—')+
-      kv('População que fica no tanque',nf(pv.popRest)+' un')+kv('Biomassa estimada que fica',nf(pv.bmRest,2)+' kg (biometria atual '+nf(pv.bioAt,0)+' g)')+'</div><p class="dop-nota" style="margin-top:10px">Nesta etapa a aprovação ainda <b>não</b> lança a despesca no lote: a ligação com o banco de dados será feita na próxima fase.</p>',
-      {peq:1,botoes:aprovando?[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{r.status='apr';r.aprovado_por=usuario();r.aprovado_em=new Date().toISOString();r.previa=pv;salva();f();pinta();aviso('Despesca aprovada.')}}]:[{t:'Fechar',fn:f=>f()}]})};
-  const aprovar=()=>{const m=valida();if(m)return aviso(m,true);verPrevia(true)};
+  const verPrevia=(aprovando)=>{const pv=aprovando?dopPrevia(r):(r.previa||dopPrevia(r));
+    const j=janela(aprovando?'Aprovar despesca':'Prévia da despesca aprovada',dopPreviaHtml([pv]),{peq:1,botoes:aprovando?[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{dopAprova(r,pv);salva();f();pinta();aviso('Despesca aprovada.')}}]:[{t:'Fechar',fn:f=>f()}]})};
+  const aprovar=()=>{if(!r.bags.length)return aviso('Não há bags lançados.',true);if(!r.lote)return aviso('Tanque sem lote.',true);verPrevia(true)};
   pinta();return {pinta}}
-/* tela do engenheiro */
-let DOP_ATUAL=null;
-function telaDespOper(el){cssDop();
-  const abertos=()=>DOP.L.filter(x=>x.status!=='apr').sort((a,b)=>String(b.atualizado_em||'').localeCompare(String(a.atualizado_em||'')));
-  if(!DOP_ATUAL||(!DOP.um(DOP_ATUAL.id)&&DOP_ATUAL.bags.length)){const a=abertos()[0];DOP_ATUAL=a||dopNovo()}
-  const pinta=()=>{const A=abertos();
-    el.innerHTML='<div class="dop-nota">Pré-cadastro da despesca: não altera o lote. Fica guardado neste aparelho até a aprovação (ainda sem ligação com o banco).</div>'+
-      '<div class="dop-ls"><button class="btn sec" id="dnv">+ Nova despesca</button>'+A.map(x=>'<button class="btn sec'+(DOP_ATUAL&&x.id===DOP_ATUAL.id?' on':'')+'" data-do="'+x.id+'">'+esc(df(x.data))+' · '+esc(x.tanque?nomeT(x.tanque):'sem tanque')+' · '+nf((x.bags||[]).length)+' bags</button>').join('')+'</div><div id="dobx"></div>';
-    el.querySelector('#dnv').onclick=()=>{DOP_ATUAL=dopNovo();pinta()};
-    el.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>{DOP_ATUAL=DOP.um(b.dataset.do);pinta()});
-    dopEditor(el.querySelector('#dobx'),DOP_ATUAL,'oper',ev=>{if(ev==='excluida'){DOP_ATUAL=null;telaDespOper(el)}else{const bs=el.querySelector('.dop-ls');if(bs){/* atualiza só a lista de abertos */const A2=abertos();bs.querySelectorAll('[data-do]').forEach(b=>b.remove());bs.insertAdjacentHTML('beforeend',A2.map(x=>'<button class="btn sec'+(x.id===DOP_ATUAL.id?' on':'')+'" data-do="'+x.id+'">'+esc(df(x.data))+' · '+esc(x.tanque?nomeT(x.tanque):'sem tanque')+' · '+nf((x.bags||[]).length)+' bags</button>').join(''));bs.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>{DOP_ATUAL=DOP.um(b.dataset.do);pinta()})}}})};
-  pinta()}
-/* tela de aprovação */
+const dopAprova=(r,pv)=>{r.status='apr';r.aprovado_por=usuario();r.aprovado_em=new Date().toISOString();r.previa=pv||dopPrevia(r);delete r.motivo};
+function dopPreviaHtml(P){const kv=(a,b)=>'<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #eef2f5;padding:4px 0"><span style="color:#667">'+a+'</span><b>'+b+'</b></div>';
+  return '<p style="margin-top:0">Despesca'+(P.length>1?'s':'')+' que ser'+(P.length>1?'ão lançadas':'á lançada')+' no sistema:</p>'+P.map(pv=>'<div class="caixa" style="margin-bottom:8px"><b style="color:#0b5a82">Tanque '+esc(pv.tanque)+' · '+esc(pv.lote)+'</b>'+kv('Data',df(pv.data))+kv('Tipo',pv.tipo)+kv('População despescada',nf(pv.pop)+' un')+kv('Biomassa despescada (líquida)',nf(pv.kg,3)+' kg')+kv('Biometria média',pv.bio?nf(pv.bio,1)+' g':'—')+
+    kv('População que fica no tanque',nf(pv.popRest)+' un')+kv('Biomassa estimada que fica',nf(pv.bmRest,2)+' kg (biometria atual '+nf(pv.bioAt,0)+' g)')+'</div>').join('')+'<p class="dop-nota" style="margin-top:6px">Nesta etapa a aprovação ainda <b>não</b> lança a despesca no lote: a ligação com a despesca do sistema será a próxima fase.</p>'}
+/* migra pré-cadastros que ficaram só no aparelho (versão anterior) */
+function dopLocais(el,depois){const L=ls.get('gp_desp_oper',[]);if(!L.length)return;
+  const d=document.createElement('div');d.className='dop-nota';d.innerHTML='Há <b>'+L.length+'</b> pré-cadastro(s) guardado(s) só neste aparelho (versão anterior). <button class="btn pq ok" id="dlm">Enviar para o banco</button> <button class="btn pq sec" id="dld">Descartar</button>';el.prepend(d);
+  d.querySelector('#dlm').onclick=async()=>{for(const x of L){const r=Object.assign({},x,{_id:x._id||x.id,status:x.status==='rasc'?'aberto':x.status});delete r.id;await salvar('desp_oper',r)}ls.set('gp_desp_oper',[]);aviso('Pré-cadastros enviados para o banco.');depois()};
+  d.querySelector('#dld').onclick=()=>confirmar('Descartar os '+L.length+' pré-cadastro(s) guardados só neste aparelho?',()=>{ls.set('gp_desp_oper',[]);depois()},{sim:'Descartar'})}
+/* tela do engenheiro: despesca do dia → tanques */
+const DOPE={data:null,aberto:null};
+function telaDespOper(el){cssDop();if(!DOPE.data)DOPE.data=hoje();
+  const doDia=()=>DOP.L.filter(x=>x.data===DOPE.data).sort((a,b)=>String(a.criado_em||'').localeCompare(String(b.criado_em||'')));
+  if(DOPE.aberto){const r=DOP.um(DOPE.aberto);if(!r){DOPE.aberto=null}else{
+    el.innerHTML='<div id="dobx"></div>';dopEditor(el.querySelector('#dobx'),Object.assign({},r),'oper',ev=>{if(ev==='voltar'||ev==='excluida'){DOPE.aberto=null;telaDespOper(el)}});scrollTo(0,0);return}}
+  const D=doDia(),ab=D.filter(x=>x.status==='aberto'||x.status==='dev'),fin=D.filter(x=>x.status==='final'),sm=dopSoma(D);
+  const card=x=>{const t=dopTot(x),l=get('lote',x.lote);return '<button class="dop-c'+(x.status==='aberto'?' ab':'')+'" data-ab="'+esc(x._id)+'"><div style="display:flex;justify-content:space-between;align-items:center"><b class="n">'+esc(dopNomeT(x))+'</b>'+dopTag(x.status)+'</div><div style="font-size:12px;color:#778">'+esc(l?l.nome_lote:'')+' · '+esc(x.resp||'')+'</div>'+
+    '<div class="l"><span>Bags</span><b>'+nf(t.n)+'</b></div><div class="l"><span>Peixes</span><b>'+(t.sem&&t.pe?'≈ ':'')+nf(t.est)+'</b></div><div class="l"><span>Peso líquido</span><b>'+nf(t.li,3)+' kg</b></div><div class="l"><span>Peso médio</span><b>'+(t.med?nf(t.med*1000,1)+' g':'—')+'</b></div></button>'};
+  el.innerHTML='<div class="caixa dop-p"><div class="form"><div class="f s4"><label>Data da despesca</label><input type="date" id="ddia" value="'+DOPE.data+'"></div><div class="f s8" style="align-self:end"><button class="btn ok dop-bt" id="dnt">+ Abrir tanque</button></div></div></div>'+
+    '<h3 style="color:#0b5a82;margin:6px 0">Tanques da despesca de '+df(DOPE.data)+'</h3>'+(D.length?'<div class="dop-tq">'+D.map(card).join('')+'</div>':'<div class="vazio" style="margin-bottom:12px">Nenhum tanque aberto nesta data. Use “+ Abrir tanque”.</div>')+
+    (D.length?'<div class="dop-tot"><div class="dop-k"><small>Tanques</small><b>'+D.length+'</b></div><div class="dop-k"><small>Bags</small><b>'+nf(sm.n)+'</b></div><div class="dop-k"><small>Peixes</small><b>'+nf(sm.pe)+'</b></div><div class="dop-k li"><small>Peso líquido do dia</small><b>'+nf(sm.li,3)+' kg</b></div></div>':'')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ok dop-bt" id="dtx"'+(fin.length&&!ab.length?'':' disabled')+'>📤 Transmitir para aprovação'+(fin.length?' ('+fin.length+' tanque'+(fin.length>1?'s':'')+')':'')+'</button><small style="color:#667">'+(ab.length?'Finalize '+(ab.length>1?'os tanques':'o tanque')+' '+ab.map(dopNomeT).join(', ')+' para transmitir.':fin.length?'Todos os tanques finalizados.':D.length?'Nada pendente de transmissão.':'')+'</small></div>';
+  const g=s=>el.querySelector(s);dopLocais(el,()=>telaDespOper(el));
+  g('#ddia').onchange=e=>{DOPE.data=e.target.value||hoje();telaDespOper(el)};
+  el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{DOPE.aberto=b.dataset.ab;telaDespOper(el)});
+  g('#dnt').onclick=()=>{const usados=new Set(D.map(x=>String(x.lote)));const ops=povoados().filter(l=>!usados.has(String(l._id))).sort((a,b)=>String(nomeT(a.fk_tanque)).localeCompare(String(nomeT(b.fk_tanque)),'pt',{numeric:true})).map(l=>({v:l._id,t:nomeT(l.fk_tanque)+' – '+l.nome_lote+' ('+nf(l.populacao_atual)+' un · '+nf(l.biometria,0)+' g)'}));
+    const abrir=()=>{const j=janela('Abrir tanque – despesca de '+df(DOPE.data),'<div class="f"><label>Tanque*</label>'+selHtml('dtq',ops,'','Selecione o tanque')+'</div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Abrir',c:'ok',fn:f=>{const v=j.el.querySelector('#dtq').value;if(!v)return aviso('Escolha o tanque.',true);const r=dopNovo(DOPE.data,v);DOP.grava(r);f();DOPE.aberto=r._id;telaDespOper(el)}}]})};
+    const emD=D.filter(x=>x.status==='aberto');
+    if(emD.length)return confirmar('O tanque '+emD.map(dopNomeT).join(', ')+' ainda está em despesca. Finalizar e abrir outro tanque?',()=>{emD.forEach(x=>{if(x.bags&&x.bags.length){const r=Object.assign({},x,{status:'final',finalizado_em:new Date().toISOString()});DOP.grava(r)}});abrir()},{sim:'Finalizar e abrir',cls:'ok'});abrir()};
+  g('#dtx').onclick=()=>{const F=doDia().filter(x=>x.status==='final'),s=dopSoma(F);
+    confirmar('Transmitir para aprovação a despesca de <b>'+df(DOPE.data)+'</b>: '+F.length+' tanque(s) ('+F.map(dopNomeT).join(', ')+'), '+nf(s.n)+' bags, '+nf(s.li,3)+' kg líquidos?',()=>{F.forEach(x=>DOP.grava(Object.assign({},x,{status:'env',enviado_em:new Date().toISOString()})));aviso('Despesca transmitida para aprovação.');telaDespOper(el)},{sim:'Transmitir',cls:'ok'})};
+}
+/* tela de aprovação: agrupada por dia */
 const DOPF={f:'env'};
 function telaDespAprov(el){cssDop();
-  const pinta=()=>{const L=DOP.L,F=[['env','Aguardando aprovação'],['dev','Devolvidas'],['rasc','Em lançamento'],['apr','Aprovadas'],['','Todas']];
-    const V=L.filter(x=>!DOPF.f||x.status===DOPF.f).sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.atualizado_em||'').localeCompare(String(a.atualizado_em||'')));
-    el.innerHTML='<div class="dop-nota">As despescas lançadas na beira do tanque chegam aqui. Confira, edite o que for preciso e aprove. Ainda guardadas neste aparelho (sem ligação com o banco).</div>'+
-      '<div class="dop-ls">'+F.map(([v,t])=>'<button class="btn sec'+(DOPF.f===v?' on':'')+'" data-f="'+v+'">'+t+' ('+(v?L.filter(x=>x.status===v).length:L.length)+')</button>').join('')+'</div>'+
-      '<div class="tw">'+(V.length?'<table class="t"><thead><tr><th>Data</th><th>Tanque</th><th>Lote</th><th>Lançado por</th><th class="n">Bags</th><th class="n">Peixes</th><th class="n">Peso líquido</th><th class="n">Média</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+
-      V.map(x=>{const t=dopTot(x),l=get('lote',x.lote);return '<tr><td>'+df(x.data)+'</td><td>'+esc(x.tanque?nomeT(x.tanque):'-')+'</td><td>'+esc(l?l.nome_lote:'-')+'</td><td>'+esc(x.resp||'-')+'</td><td class="n">'+nf(t.n)+'</td><td class="n">'+(t.sem&&t.pe?'≈ '+nf(t.est):nf(t.pe))+'</td><td class="n">'+nf(t.li,3)+' kg</td><td class="n">'+(t.med?nf(t.med*1000,1)+' g':'—')+'</td><td>'+dopTag(x.status)+'</td><td><button class="btn pq" data-ab="'+x.id+'">Abrir</button></td></tr>'}).join('')+'</tbody></table>':'<div class="vazio">Nenhuma despesca nesta situação.</div>')+'</div>';
+  const pinta=()=>{const L=DOP.L,F=[['env','Aguardando aprovação'],['dev','Devolvidas'],['aberto,final','Em campo (não transmitidas)'],['apr','Aprovadas'],['','Todas']];
+    const ok=x=>!DOPF.f||DOPF.f.split(',').includes(x.status);
+    const V=L.filter(ok).sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(dopNomeT(a)).localeCompare(String(dopNomeT(b)),'pt',{numeric:true}));
+    const dias=[...new Set(V.map(x=>x.data))];
+    el.innerHTML='<div class="dop-ls">'+F.map(([v,t])=>'<button class="btn sec'+(DOPF.f===v?' on':'')+'" data-f="'+v+'">'+t+' ('+L.filter(x=>!v||v.split(',').includes(x.status)).length+')</button>').join('')+'</div>'+
+      (dias.length?dias.map(d=>{const R=V.filter(x=>x.data===d),s=dopSoma(R),env=R.filter(x=>x.status==='env');
+        return '<div class="caixa dop-p"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;align-items:center"><b style="color:#0b5a82;font-size:16px">Despesca de '+df(d)+'</b><span><small style="color:#667">'+R.length+' tanque(s) · '+nf(s.n)+' bags · '+nf(s.pe)+' peixes · <b>'+nf(s.li,3)+' kg</b></small> '+(env.length>1?'<button class="btn pq ok" data-ad="'+d+'">✅ Aprovar o dia ('+env.length+')</button>':'')+'</span></div>'+
+          '<div class="tw" style="margin-top:6px"><table class="t"><thead><tr><th>Tanque</th><th>Lote</th><th>Lançado por</th><th class="n">Bags</th><th class="n">Peixes</th><th class="n">Peso líquido</th><th class="n">Média</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+
+          R.map(x=>{const t=dopTot(x),l=get('lote',x.lote);return '<tr><td><b>'+esc(dopNomeT(x))+'</b></td><td>'+esc(l?l.nome_lote:'-')+'</td><td>'+esc(x.resp||'-')+'</td><td class="n">'+nf(t.n)+'</td><td class="n">'+(t.sem&&t.pe?'≈ ':'')+nf(t.est)+'</td><td class="n">'+nf(t.li,3)+' kg</td><td class="n">'+(t.med?nf(t.med*1000,1)+' g':'—')+'</td><td>'+dopTag(x.status)+'</td><td><button class="btn pq" data-ab="'+esc(x._id)+'">Abrir</button></td></tr>'}).join('')+'</tbody></table></div></div>'}).join(''):'<div class="vazio">Nenhuma despesca nesta situação.</div>');
+    dopLocais(el,pinta);
     el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{DOPF.f=b.dataset.f;pinta()});
-    el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{const r=DOP.um(b.dataset.ab);if(!r)return;const j=janela('Despesca operacional – '+(r.tanque?nomeT(r.tanque):'')+' – '+df(r.data),'<div id="dax"></div>',{larga:1});
+    el.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{const R=DOP.L.filter(x=>x.data===b.dataset.ad&&x.status==='env'),P=R.map(dopPrevia);
+      janela('Aprovar a despesca de '+df(b.dataset.ad),dopPreviaHtml(P),{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{R.forEach((x,i)=>{const r=Object.assign({},x);dopAprova(r,P[i]);DOP.grava(r)});f();aviso(R.length+' tanque(s) aprovado(s).');pinta()}}]})});
+    el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{const r0=DOP.um(b.dataset.ab);if(!r0)return;const r=Object.assign({},r0);const j=janela('Despesca operacional – tanque '+dopNomeT(r)+' – '+df(r.data),'<div id="dax"></div>',{larga:1});
       dopEditor(j.el.querySelector('#dax'),r,'aprov',ev=>{if(ev==='excluida')j.fechar();pinta()})})};
   pinta()}
 /* ---------- Previsão de despesca ---------- */
