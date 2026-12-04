@@ -398,7 +398,7 @@ const OP={
 };
 
 /* =================== banco de dados =================== */
-const TIPOS=['viveiros','linha1','lote','parceiros1','estoque','pesagem','mortalidade','transferencia_tanque','despesca','lotevendidos','analiseagua','parametrosanaliseagua','calcario','nutri__o','controleestoque','custos2','fluxocaixa','conta_bancaria','user','recibo','config','nfe','ajustelote','desp_oper'];
+const TIPOS=['viveiros','linha1','lote','parceiros1','estoque','pesagem','mortalidade','transferencia_tanque','despesca','lotevendidos','analiseagua','parametrosanaliseagua','calcario','nutri__o','controleestoque','custos2','fluxocaixa','conta_bancaria','user','recibo','config','nfe','ajustelote','desp_oper','vd_cad','vd_vendas','vd_receb','vd_ajustes','vd_bags','vd_doacoes','vd_custos','vd_repasses'];
 const PESADOS=['nutri__o','controleestoque'];
 const DB={m:{},sb:null,fila:ls.get('gp_fila',[]),on:navigator.onLine};
 TIPOS.forEach(t=>DB.m[t]=new Map());
@@ -940,7 +940,7 @@ const MENU_LAT=[
  {t:'Relatórios',e:'📈',fn:()=>telaRelatorios,sub:[['DRE','🏛️',()=>telaDRE],['DFC','💵',()=>telaDFC],['Custos de produção','📊',()=>telaCustosProd],['Custos por lote','🐟',()=>telaCustosLote],['Biometria por tanque','⚖️',()=>telaBiometriaTanque],['Gráficos','📊',()=>telaGraficosRel],['Análise comparativa','📈',()=>(el=>analiseComparativa(el,{vendidos:true}))]]},
  {t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
  {t:'WhatsApp',e:'💬',fn:()=>telaWhatsapp},
- {t:'Venda direta',e:'🛒',fn:()=>telaVendaDireta,sub:[['Venda direta (app)','🛒',()=>telaVendaDireta],['Despesca operacional','🪣',()=>telaDespOper],['Aprovação de despescas','✅',()=>telaDespAprov]]},
+ {t:'Venda direta',e:'🛒',fn:()=>telaVdInicio,sub:[['Vender','⚖️',()=>{if(VDV&&VDV.editId)VDV=null;return telaVdVender}],['Vendas efetivadas','🧾',()=>telaVdVendas],['Clientes','👥',()=>telaVdClientes],['Peixes e preços','🐠',()=>telaVdPeixes],['Despesca operacional','🪣',()=>telaDespOper],['Aprovação de despescas','✅',()=>telaDespAprov],['App antigo','🛒',()=>telaVendaDireta]]},
  {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1,sub:[['Parceiros','🤝',()=>telaParceiros],['Colaboradores','👥',()=>telaColab],['Minha fazenda','🏡',()=>telaMinhaFazenda],['Tanques e linhas','🌊',()=>telaTanques],['Produtos do estoque','📦',()=>telaEstoque],['Parâmetros da água','💧',()=>telaParametros],['Logs dos usuários','📜',()=>telaLogs],['Configurações','⚙️',()=>telaConfig]]}];
 function irMenu(g,s){
   const go=()=>{NAV.pilha=NAV.pilha.slice(0,1);
@@ -1143,7 +1143,7 @@ const tg=(v,m)=>'<span class="tag '+(m[v]||'t-cz')+'">'+esc(v??'—')+'</span>';
 const MODULOS=[
    {t:'Manejos',e:'📋',fn:()=>telaManejos},{t:'Lotes',e:'🐟',fn:()=>telaLotesMenu},{t:'Tanques',e:'🌊',fn:()=>telaTanques},
    {t:'Estoque',e:'📦',fn:()=>telaEstoque},{t:'Comercial',e:'💰',fn:()=>telaComercial},{t:'Relatórios',e:'📈',fn:()=>telaRelatorios},{t:'Previsão de despesca',e:'📅',fn:()=>telaPrevisao},
-   {t:'Venda direta',e:'🛒',fn:()=>telaVendaDireta},{t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
+   {t:'Venda direta',e:'🛒',fn:()=>telaVdInicio},{t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
 const PAINEL=Object.assign({vis:'lista',modo:'pov'},ls.get('gp_painel',{}));
 function telaInicio(el){
   el.innerHTML='<div class="mods">'+MODULOS.map((m,i)=>'<button class="mod" data-i="'+i+'"><span class="em">'+m.e+'</span>'+esc(m.t)+'</button>').join('')+'</div><div id="pn"></div>'+
@@ -3874,6 +3874,210 @@ function telaDespAprov(el){cssDop();
     el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{const r0=DOP.um(b.dataset.ab);if(!r0)return;const r=Object.assign({},r0);const j=janela('Despesca operacional – tanque '+dopNomeT(r)+' – '+df(r.data),'<div id="dax"></div>',{larga:1});
       dopEditor(j.el.querySelector('#dax'),r,'aprov',ev=>{if(ev==='excluida')j.fechar();pinta()})})};
   pinta()}
+/* =====================================================================
+   VENDA DIRETA — versão nativa do site (etapa 1: base, cadastros, Vender, Vendas efetivadas)
+   Dados SEPARADOS do restante do sistema: fichas vd_* (as mesmas do app antigo, que segue funcionando em paralelo).
+   Nada aqui lê ou altera lotes, despescas, estoque ou financeiro do site. O cruzamento será feito só na etapa final.
+   ===================================================================== */
+const VD_CAT=['produtos','classes','clientes','tanques','categorias','vendedores','despescas'];
+const VD_COND=['A PRAZO','PIX','DINHEIRO','CHEQUE'];
+const vdL=t=>all('vd_'+t);
+const vdR2=n=>Math.round((Number(n)||0)*100+Number.EPSILON*100)/100,vdR3=n=>Math.round((Number(n)||0)*1000)/1000;
+const vdKg=n=>nf(n,Number(n)%1?2:1),vdRS=n=>rs(n);
+function vdCad(){const c=JSON.parse(JSON.stringify(get('vd_cad','cadastros')||{}));VD_CAT.forEach(k=>{if(!Array.isArray(c[k]))c[k]=[]});
+  c.params=Object.assign({prazo:7,tolerancia:0,alerta:true,bloquear:false,empresa:'FJK AGROPECUÁRIA',unidade:'Piscicultura',contato:''},c.params||{});return c}
+const vdAtivos=l=>(l||[]).filter(x=>!x.inativo&&!x.excluido);
+const vdPor=(l,id)=>(l||[]).find(x=>x.id===id);
+const vdNomeCli=c=>c?(c.apelido?c.nome+' ('+c.apelido+')':c.nome):'—';
+/* grava os cadastros juntando item a item com o que está no banco (fica o alterado por último), como o app antigo */
+function vdSalvaCad(novo){const vel=get('vd_cad','cadastros')||{};const out=Object.assign({},vel,novo);
+  VD_CAT.forEach(k=>{const m={};(vel[k]||[]).forEach(x=>m[x.id]=x);(novo[k]||[]).forEach(x=>{const a=m[x.id];if(!a||String(x.alt||'')>=String(a.alt||''))m[x.id]=x});out[k]=Object.values(m)});
+  const pv=vel.params||{},pn=novo.params||{};out.params=String(pn.alt||'')>=String(pv.alt||'')?pn:pv;delete out.inicial;out._id='cadastros';return salvar('vd_cad',out)}
+const vdToque=o=>{o.alt=new Date().toISOString();return o};
+function vdSalva(t,rec,novo){const ag=new Date().toISOString();rec.alteradoEm=ag;if(novo){rec.registradoEm=rec.registradoEm||ag;rec.lancadoPor=rec.lancadoPor||usuario()}rec._id=rec.id;return salvar('vd_'+t,rec)}
+const vdApaga=(t,id)=>excluir('vd_'+t,id);
+/* semana da despesca: segunda a domingo; a semana pertence ao mês da segunda */
+const VD_MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function vdSeg(k){const d=new Date(k+'T12:00');const w=(d.getDay()+6)%7;return somaDias(k,-w)}
+function vdSemMes(seg){const d=new Date(seg+'T12:00'),p=new Date(d.getFullYear(),d.getMonth(),1,12);const desl=(7-((p.getDay()+6)%7))%7;const ps=new Date(p);ps.setDate(1+desl);return Math.max(1,Math.floor((d-ps)/604800000+1e-9)+1)}
+function vdDescSem(k){const s=vdSeg(k),dom=somaDias(s,6),d=new Date(s+'T12:00'),m=VD_MES[d.getMonth()];return m[0].toUpperCase()+m.slice(1)+' '+d.getFullYear()+' | Semana '+vdSemMes(s)+' ('+s.slice(8,10)+'/'+s.slice(5,7)+' a '+df(dom)+')'}
+function vdDespDaData(k,criar){const c=vdCad(),id='sem-'+vdSeg(k);let d=vdPor(c.despescas,id)||c.despescas.find(x=>x.ini<=k&&(x.fim||x.ini)>=k);
+  if(!d&&criar){d=vdToque({id,descricao:vdDescSem(k),ini:vdSeg(k),fim:somaDias(vdSeg(k),6),encerrada:false});c.despescas.push(d);vdSalvaCad(c)}return d||null}
+const vdDespFechada=k=>{const d=vdDespDaData(k,false);return !!(d&&d.encerrada)};
+/* vendas: peso, valor e conta corrente (mesmas regras do app) */
+const vdPesoIt=i=>vdR3((i.pesadas||[]).reduce((s,p)=>s+Number(p||0),0)),vdValIt=i=>vdR2(vdPesoIt(i)*Number(i.preco||0));
+const vdPeso=v=>vdR3((v.itens||[]).reduce((s,i)=>s+vdPesoIt(i),0)),vdValor=v=>vdR2((v.itens||[]).reduce((s,i)=>s+vdValIt(i),0));
+const vdNum=v=>v.num?'Título '+String(v.num).padStart(4,'0'):'Título (aguardando nº)',vdNumC=v=>v.num?'Nº '+String(v.num).padStart(4,'0'):'s/ nº';
+const vdDescIt=v=>(v.itens||[]).map(i=>i.produto+' '+i.classe+' — '+vdKg(vdPesoIt(i))+' kg × '+rs(i.preco)).join('; ');
+function vdMovs(cliId){const m=[];
+  vdL('vendas').filter(v=>v.clienteId===cliId).forEach(v=>m.push({data:v.data,ordem:1,tipo:'VENDA',ref:v.id,rec:v,hist:vdNum(v)+(v.nf?' (NF '+v.nf+')':'')+' — '+vdDescIt(v),debito:vdValor(v),credito:0,peso:vdPeso(v),venc:v.venc||v.data}));
+  vdL('ajustes').filter(a=>a.clienteId===cliId).forEach(a=>m.push({data:a.data,ordem:2,tipo:a.tipo==='D'?'DEBITO':'CREDITO',ref:a.id,rec:a,hist:(a.tipo==='D'?'Débito — ':'Crédito/desconto — ')+(a.desc||''),debito:a.tipo==='D'?Number(a.valor):0,credito:a.tipo==='C'?Number(a.valor):0,peso:0,venc:a.venc||a.data}));
+  vdL('receb').filter(p=>p.clienteId===cliId).forEach(p=>m.push({data:p.data,ordem:3,tipo:'PAGAMENTO',ref:p.id,rec:p,hist:'Recebimento'+(p.forma?' — '+p.forma:'')+(p.doc?' (doc. '+p.doc+')':'')+(p.obs?' — '+p.obs:''),debito:0,credito:Number(p.valor),peso:0,venc:p.data}));
+  m.sort((a,b)=>String(a.data).localeCompare(String(b.data))||a.ordem-b.ordem||String(a.rec.registradoEm||'').localeCompare(String(b.rec.registradoEm||'')));let s=0;m.forEach(x=>{s=vdR2(s+x.debito-x.credito);x.saldo=s});return m}
+const VD_FX=[[1,15,'01 a 15 dias'],[16,30,'16 a 30 dias'],[31,60,'31 a 60 dias'],[61,90,'61 a 90 dias'],[91,1e9,'acima de 90 dias']];
+function vdTitulos(cliId,ref=hoje(),movs){movs=movs||vdMovs(cliId);const out=[],lig={},ids=new Set(movs.filter(m=>m.debito>0).map(m=>m.ref));let cred=0;
+  movs.forEach(m=>{if(m.credito<=0)return;const vid=m.rec&&m.rec.vendaId;if(vid&&ids.has(vid))lig[vid]=vdR2((lig[vid]||0)+m.credito);else cred=vdR2(cred+m.credito)});
+  const ap1={};movs.forEach(m=>{if(m.debito>0&&lig[m.ref]){const a=Math.min(lig[m.ref],m.debito);ap1[m.ref]=a;cred=vdR2(cred+lig[m.ref]-a)}});
+  for(const m of movs){if(m.debito<=0)continue;const resto=vdR2(m.debito-(ap1[m.ref]||0)),apF=Math.min(cred,resto);cred=vdR2(cred-apF);const ap=vdR2((ap1[m.ref]||0)+apF),ab=vdR2(m.debito-ap);
+    const atraso=ab>0.004?Math.max(0,dias(m.venc,ref)):0;out.push(Object.assign({},m,{valor:m.debito,pago:ap,aberto:ab,sit:ab<=0.004?'QUITADA':ap>0?'PARCIAL':'EM ABERTO',atraso,faixa:ab>0.004&&atraso>0?(VD_FX.find(f=>atraso>=f[0]&&atraso<=f[1])||[])[2]||'':''}))}
+  return out}
+function vdPosicao(cliId){const movs=vdMovs(cliId),t=vdTitulos(cliId,undefined,movs),tol=Number(vdCad().params.tolerancia||0),ab=t.filter(x=>x.aberto>0.004),venc=ab.filter(x=>x.atraso>tol);
+  return {saldo:movs.length?movs[movs.length-1].saldo:0,aberto:vdR2(ab.reduce((s,x)=>s+x.aberto,0)),vencido:vdR2(venc.reduce((s,x)=>s+x.aberto,0)),maiorAtraso:venc.reduce((m,x)=>Math.max(m,x.atraso),0),titulos:t,abertos:ab,vencidos:venc}}
+function vdSitTag(t){if(!t)return '';if(t.aberto<=0.004)return tg('Quitada',{Quitada:'t-ok'});if(t.atraso>30)return '<span class="tag" style="background:#6d1b2b;color:#fff">'+t.atraso+' dias</span>';
+  if(t.atraso>0)return tg('Vencida '+t.atraso+'d',{['Vencida '+t.atraso+'d']:'t-er'});const f=dias(hoje(),t.venc);if(f<=3){const x=f<=0?'Vence hoje':'Vence em '+f+'d';return tg(x,{[x]:'t-am'})}
+  const x=(t.sit==='PARCIAL'?'Parcial · ':'')+'A vencer';return tg(x,{[x]:'t-az'})}
+const vdSitVenda=v=>vdSitTag(vdTitulos(v.clienteId).find(x=>x.ref===v.id));
+/* número do título: sequência do banco (vd_proximo_titulo) assim que houver internet */
+async function vdNumerar(){if(SIM||!DB.sb||!navigator.onLine||vdNumerar.ocup)return;const sem=vdL('vendas').filter(v=>!v.num);if(!sem.length)return;vdNumerar.ocup=true;
+  try{for(const v of sem.sort((a,b)=>String(a.registradoEm||'').localeCompare(String(b.registradoEm||'')))){let n=null;const r=await DB.sb.rpc('vd_proximo_titulo');if(!r.error&&r.data!=null)n=Number(r.data);
+      if(n==null){n=Math.max(0,...vdL('vendas').map(x=>+x.num||0))+1}const at=get('vd_vendas',v.id);if(at&&!at.num){at.num=n;salvar('vd_vendas',at)}}}catch(e){}vdNumerar.ocup=false}
+document.addEventListener('gp-conexao',()=>vdNumerar());
+function cssVd(){if($('#cssVd'))return;const s=document.createElement('style');s.id='cssVd';s.textContent=
+  '.vd-it{border:1px solid var(--lin);border-radius:10px;padding:10px;margin-bottom:10px;background:#fff}.vd-it.at{border-color:#0f6788;box-shadow:0 0 0 2px #0f678822}'+
+  '.vd-pes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.vd-pes button{border:1px solid #b9d3e3;background:#eef6fb;border-radius:8px;padding:4px 9px;cursor:pointer;font:inherit}.vd-pes i{color:#889;font-size:11px;margin-right:4px;font-style:normal}'+
+  '.vd-tot{display:flex;justify-content:space-between;background:#0f6788;color:#fff;border-radius:10px;padding:12px 16px;margin:10px 0}.vd-tot b{font-size:22px;display:block}.vd-tot small{opacity:.8}'+
+  '.vd-chips{display:flex;gap:6px;flex-wrap:wrap}.vd-chips button.on{background:#0f6788;color:#fff;border-color:#0f6788}.vd-big{font-size:20px!important;font-weight:700;height:46px}';document.head.appendChild(s)}
+/* ---------- escolha de peixe/classe ---------- */
+function vdEscolheClasse(ok){const c=vdCad(),P=vdAtivos(c.produtos);let pid=P.length===1?P[0].id:'';
+  const j=janela('Peixe e classificação','<div id="vcp" class="vd-chips"></div><div id="vcc" style="margin-top:10px"></div>',{peq:1,botoes:[{t:'Fechar',fn:f=>f()}]});
+  const pinta=()=>{j.el.querySelector('#vcp').innerHTML=P.map(p=>'<button class="btn sec'+(p.id===pid?' on':'')+'" data-p="'+esc(p.id)+'">'+esc(p.nome)+'</button>').join('')||'<div class="vazio">Nenhum peixe cadastrado (Venda direta › Peixes e preços).</div>';
+    const cs=vdAtivos(c.classes).filter(x=>x.produtoId===pid);j.el.querySelector('#vcc').innerHTML=!pid?'':cs.length?'<label>Classificação</label><div class="vd-chips" style="display:grid;grid-template-columns:repeat(2,1fr)">'+cs.map(x=>'<button class="btn sec" data-c="'+esc(x.id)+'">'+esc(x.nome)+(x.preco?'<br><small>ref. '+rs(x.preco)+'/kg</small>':'')+'</button>').join('')+'</div>':'<div class="vazio">Sem classificação para este peixe.</div>';
+    j.el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pid=b.dataset.p;pinta()});j.el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{j.fechar();ok(vdPor(c.classes,b.dataset.c))})};pinta()}
+/* ---------- cliente ---------- */
+function vdFormCliente(c0,ok){const cad=vdCad(),n=!c0,c=n?{prazo:cad.params.prazo,cliente:true}:JSON.parse(JSON.stringify(c0));
+  const j=janela(n?'Novo cliente':'Editar cliente','<div class="form"><div class="f s8"><label>Nome*</label><input id="vcN" value="'+esc(c.nome||'')+'"></div><div class="f s4"><label>Apelido</label><input id="vcA" value="'+esc(c.apelido||'')+'"></div>'+
+    '<div class="f s4"><label>Telefone / WhatsApp</label><input id="vcT" inputmode="tel" value="'+esc(c.tel||'')+'"></div><div class="f s4"><label>Cidade</label><input id="vcC" value="'+esc(c.cidade||'')+'"></div><div class="f s4"><label>Bairro</label><input id="vcB" value="'+esc(c.bairro||'')+'"></div>'+
+    '<div class="f s4"><label>Prazo de pagamento (dias)</label><input id="vcP" inputmode="numeric" value="'+esc(c.prazo??cad.params.prazo)+'"></div><div class="f s8"><label>CPF / CNPJ</label><input id="vcD" value="'+esc(c.doc||'')+'"></div>'+
+    '<div class="f s12"><label class="chk"><input type="checkbox" id="vcCl"'+(c.cliente!==false?' checked':'')+'> É cliente (compra peixe)</label><label class="chk"><input type="checkbox" id="vcDo"'+(c.doacao?' checked':'')+'> Recebe doação</label>'+(n?'':'<label class="chk"><input type="checkbox" id="vcIn"'+(c.inativo?' checked':'')+'> Inativo</label>')+'</div>'+
+    '<div class="f s12"><label>Observação</label><input id="vcO" value="'+esc(c.obs||'')+'"></div></div>',{botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{const g=s=>j.el.querySelector(s);const nome=g('#vcN').value.trim().toUpperCase();if(!nome)return aviso('Informe o nome.',true);
+      const sa=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();if(cad.clientes.find(x=>x.id!==c.id&&sa(x.nome)===sa(nome)&&!x.inativo))return aviso('Já existe cliente com esse nome.',true);
+      Object.assign(c,{nome,apelido:g('#vcA').value.trim(),tel:g('#vcT').value.trim(),cidade:g('#vcC').value.trim(),bairro:g('#vcB').value.trim(),prazo:Math.max(0,parseInt(g('#vcP').value)||0),doc:g('#vcD').value.trim(),cliente:g('#vcCl').checked,doacao:g('#vcDo').checked,obs:g('#vcO').value.trim()});
+      if(g('#vcIn'))c.inativo=g('#vcIn').checked;if(n){c.id='cl-'+uid();c.precos={}}vdToque(c);const i=cad.clientes.findIndex(x=>x.id===c.id);if(i>=0)cad.clientes[i]=c;else cad.clientes.push(c);vdSalvaCad(cad);f();aviso(n?'Cliente cadastrado.':'Cliente salvo.');ok&&ok(c)}}]});setTimeout(()=>j.el.querySelector('#vcN').focus(),60)}
+function vdChecaInad(c,ok){const p=vdPosicao(c.id),P=vdCad().params;if(!P.alerta||p.vencido<=0)return ok();
+  janela('Cliente com título vencido','<div class="caixa"><b>'+esc(vdNomeCli(c))+'</b><br>Vencido: <b style="color:#c0392b">'+rs(p.vencido)+'</b> · maior atraso '+p.maiorAtraso+' dias · total em aberto '+rs(p.aberto)+'</div>'+
+    '<div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Título</th><th>Venc.</th><th class="n">Aberto</th></tr></thead><tbody>'+p.vencidos.slice(0,8).map(t=>'<tr><td>'+esc(t.tipo==='VENDA'?vdNumC(t.rec):'Ajuste')+'</td><td>'+df(t.venc)+'</td><td class="n">'+rs(t.aberto)+'</td></tr>').join('')+'</tbody></table></div>'+(P.bloquear?'<p class="msg" style="color:#c0392b">Venda bloqueada para cliente inadimplente — só continua com a senha da gestão.</p>':''),
+    {peq:1,botoes:[{t:'Voltar',fn:f=>f()},{t:P.bloquear?'Liberar com senha':'Continuar mesmo assim',c:'er',fn:f=>{f();P.bloquear?pedirSenha(ok):ok()}}]})}
+/* ---------- VENDER ---------- */
+let VDV=null;const vdNovaV=()=>({editId:null,num:null,data:hoje(),cliId:'',itens:[],ia:-1,cond:'A PRAZO',venc:'',vencManual:false,recebido:true,nf:'',obs:''});
+const vdRascV=()=>{if(VDV&&!VDV.editId)ls.set('gp_vd_rascV',VDV)};
+function telaVdVender(el){cssVd();const cad=vdCad();
+  if(!VDV){VDV=vdNovaV();const r=ls.get('gp_vd_rascV',null);if(r&&r.itens&&r.itens.some(i=>(i.pesadas||[]).length)){VDV=r;setTimeout(()=>aviso('Venda em andamento recuperada ('+r.itens.reduce((s,i)=>s+(i.pesadas||[]).length,0)+' pesadas). Use Cancelar para descartar.'),50)}}
+  const V=VDV,c=vdPor(cad.clientes,V.cliId),venP=()=>somaDias(V.data,c?Number(c.prazo||0):Number(cad.params.prazo||0));if(!V.vencManual)V.venc=V.cliId?venP():'';
+  const d=vdDespDaData(V.data,false);
+  let h=(V.editId?'<div class="caixa" style="background:#fff8e6;border-color:#f0c27b">✏️ Editando <b>'+esc(vdNum(V))+'</b> — grave para salvar as alterações.</div>':'')+
+    '<div class="caixa"><div class="form"><div class="f s3"><label>Data da venda</label><input type="date" id="vvd" value="'+V.data+'"></div><div class="f s4"><label>Despesca (semana)</label><div style="padding:9px 0">'+esc(d?d.descricao:vdDescSem(V.data))+(d&&d.encerrada?' '+tg('Encerrada',{Encerrada:'t-er'}):'')+'</div></div>'+
+    '<div class="f s4"><label>Cliente*</label><div style="display:flex;gap:6px">'+selHtml('vvc',vdAtivos(cad.clientes).filter(x=>x.cliente!==false).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt')).map(x=>({v:x.id,t:vdNomeCli(x)})),V.cliId,'Selecione o cliente')+'<button class="btn sec" id="vvcn" title="Novo cliente">+</button></div></div></div>';
+  if(c){const p=vdPosicao(c.id);h+='<div class="msg" style="margin-top:6px">Em aberto: <b style="color:'+(p.vencido>0?'#c0392b':'inherit')+'">'+rs(p.aberto)+'</b>'+(p.vencido>0?' · vencido '+rs(p.vencido):'')+' · prazo '+(c.prazo||0)+' dias'+(c.tel?' · '+esc(c.tel):'')+'</div>'}
+  h+='</div>';
+  if(c){h+='<div class="caixa"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Peixes e pesadas</h3><button class="btn" id="vvin">+ Peixe / classe</button></div><div style="margin-top:8px">'+
+      (V.itens.map((i,ix)=>{const neg=c.precos&&c.precos[i.classeId]!=null,cl=vdPor(cad.classes,i.classeId);return '<div class="vd-it'+(ix===V.ia?' at':'')+'"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>'+esc(i.produto)+' — '+esc(i.classe)+'</b><br><small style="color:#667">'+(neg?'Preço negociado com o cliente: '+rs(c.precos[i.classeId]):'Sem preço negociado'+(cl&&cl.preco?' · ref. '+rs(cl.preco):''))+'</small></div><button class="btn pq er" data-xi="'+ix+'">✕</button></div>'+
+        '<div class="form" style="margin-top:6px"><div class="f s3"><label>Preço (R$/kg)</label><input inputmode="decimal" data-pr="'+ix+'" value="'+(i.preco?nf(i.preco,2):'')+'" placeholder="0,00"></div>'+(ix===V.ia?'<div class="f s6"><label>Peso da pesada (kg)</label><input class="vd-big" id="vvpe" inputmode="decimal" autocomplete="off" placeholder="Peso (kg) + Enter"></div><div class="f s3" style="align-self:end"><button class="btn ok" id="vvpa" style="width:100%;min-height:46px">+ Pesada</button></div>':'<div class="f s6" style="align-self:end"><button class="btn sec" data-si="'+ix+'">⚖️ Lançar pesadas neste item</button></div>')+'</div>'+
+        ((i.pesadas||[]).length?'<div class="vd-pes">'+i.pesadas.map((p,pj)=>'<button data-pe="'+ix+':'+pj+'"><i>'+(pj+1)+'</i>'+vdKg(p)+'</button>').join('')+'</div>':'<div class="msg">Nenhuma pesada ainda.</div>')+
+        '<div style="display:flex;justify-content:space-between;border-top:1px dashed #dde;padding-top:6px;margin-top:4px"><span>'+(i.pesadas||[]).length+' pesada(s) · <b>'+vdKg(vdPesoIt(i))+' kg</b></span><b>'+rs(vdValIt(i))+'</b></div></div>'}).join('')||'<div class="vazio">Adicione o peixe e a classificação.</div>')+'</div></div>';
+    h+='<div class="caixa"><h3 style="margin-top:0">Pagamento</h3><div class="vd-chips">'+VD_COND.map(x=>'<button class="btn sec'+(V.cond===x?' on':'')+'" data-co="'+x+'">'+x+'</button>').join('')+'</div>'+(V.cond!=='A PRAZO'?'<label class="chk" style="margin-top:8px"><input type="checkbox" id="vvrc"'+(V.recebido?' checked':'')+'> Já recebido agora (a venda entra quitada)</label>':'')+
+      '<div class="form" style="margin-top:8px"><div class="f s3"><label>Vencimento</label><input type="date" id="vvve" value="'+V.venc+'"></div><div class="f s3"><label>Nº nota (opcional)</label><input id="vvnf" value="'+esc(V.nf)+'"></div><div class="f s6"><label>Observação</label><input id="vvob" value="'+esc(V.obs)+'"></div></div><div class="msg">Vencimento automático: data da venda + prazo do cliente ('+(c.prazo||0)+' dias).</div></div>';
+    h+='<div class="vd-tot"><div><small>Peso total</small><b>'+vdKg(vdPeso(V))+' kg</b></div><div style="text-align:right"><small>Valor da venda</small><b>'+rs(vdValor(V))+'</b></div></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn branco" id="vvcx">Cancelar</button><button class="btn ok" id="vvgr" style="min-width:220px">✔ GRAVAR VENDA</button></div>'}
+  el.innerHTML=h+'<i data-nore hidden></i>';const g=s=>el.querySelector(s),re=()=>{vdRascV();telaVdVender(el)},foco=()=>setTimeout(()=>{const i=g('#vvpe');i&&i.focus()},30);
+  g('#vvd').onchange=e=>{if(!e.target.value)return;V.data=e.target.value;if(V.vencManual&&V.venc<V.data)V.venc=V.data;re()};
+  g('#vvc').onchange=e=>{const nc=vdPor(cad.clientes,e.target.value);if(!nc){V.cliId='';return re()}vdChecaInad(nc,()=>{V.cliId=nc.id;V.vencManual=false;V.itens.forEach(i=>{if(nc.precos&&nc.precos[i.classeId]!=null)i.preco=nc.precos[i.classeId]});re();if(!V.itens.length)vdItemNovo()});g('#vvc').value=V.cliId};
+  g('#vvcn').onclick=()=>vdFormCliente(null,nc=>{V.cliId=nc.id;V.vencManual=false;re();if(!V.itens.length)vdItemNovo()});
+  function vdItemNovo(){vdEscolheClasse(cl=>{const cc=vdPor(vdCad().clientes,V.cliId),p=vdPor(cad.produtos,cl.produtoId);const ja=V.itens.findIndex(i=>i.classeId===cl.id);if(ja>=0){V.ia=ja;re();return foco()}
+    V.itens.push({id:uid(),classeId:cl.id,produtoId:cl.produtoId,produto:p?p.nome:'',classe:cl.nome,preco:(cc&&cc.precos&&cc.precos[cl.id]!=null)?cc.precos[cl.id]:Number(cl.preco||0),pesadas:[]});V.ia=V.itens.length-1;re();foco()})}
+  if(!c)return;
+  g('#vvin').onclick=vdItemNovo;
+  el.querySelectorAll('[data-xi]').forEach(b=>b.onclick=()=>{const ix=+b.dataset.xi,i=V.itens[ix],tira=()=>{V.itens.splice(ix,1);V.ia=Math.min(V.ia,V.itens.length-1);re()};(i.pesadas||[]).length?confirmar('Remover '+esc(i.produto+' — '+i.classe)+' e suas '+i.pesadas.length+' pesada(s)?',tira,{sim:'Remover'}):tira()});
+  el.querySelectorAll('[data-si]').forEach(b=>b.onclick=()=>{V.ia=+b.dataset.si;re();foco()});
+  el.querySelectorAll('[data-pr]').forEach(i=>i.onchange=()=>{V.itens[+i.dataset.pr].preco=num(i.value)||0;re()});
+  const addP=()=>{const i=g('#vvpe');const n=num(i.value);if(!(n>0)){aviso('Digite o peso da pesada.',true);return i.focus()}if(n>3000)return aviso('Peso muito alto — confira.',true);V.itens[V.ia].pesadas.push(vdR3(n));re();foco()};
+  if(g('#vvpa')){g('#vvpa').onclick=addP;g('#vvpe').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addP()}};foco()}
+  el.querySelectorAll('[data-pe]').forEach(b=>b.onclick=()=>{const[ix,pj]=b.dataset.pe.split(':').map(Number),it=V.itens[ix];const j=janela('Pesada '+(pj+1)+' — '+it.produto+' '+it.classe,'<div class="f"><label>Peso (kg)</label><input class="vd-big" id="vpj" inputmode="decimal" value="'+nf(it.pesadas[pj],3)+'"></div>',{peq:1,botoes:[{t:'Excluir',fn:f=>{it.pesadas.splice(pj,1);f();re()}},{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{const n=num(j.el.querySelector('#vpj').value);if(!(n>0))return aviso('Peso inválido.',true);it.pesadas[pj]=vdR3(n);f();re()}}]});setTimeout(()=>{const i=j.el.querySelector('#vpj');i.focus();i.select()},60)});
+  el.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>{V.cond=b.dataset.co;if(V.cond!=='A PRAZO')V.recebido=true;re()});
+  if(g('#vvrc'))g('#vvrc').onchange=e=>{V.recebido=e.target.checked;vdRascV()};
+  g('#vvve').onchange=e=>{V.venc=e.target.value&&e.target.value>=V.data?e.target.value:V.data;V.vencManual=true;re()};
+  g('#vvnf').oninput=e=>{V.nf=e.target.value;vdRascV()};g('#vvob').oninput=e=>{V.obs=e.target.value;vdRascV()};
+  g('#vvcx').onclick=()=>confirmar(V.editId?'Cancelar a edição?':'Cancelar esta venda?',()=>{ls.set('gp_vd_rascV',null);VDV=null;V.editId?NAV.voltar():telaVdVender(el)},{sim:'Sim, cancelar'});
+  g('#vvgr').onclick=()=>vdGravarVenda(el)}
+function vdGravarVenda(el){const V=VDV,cad=vdCad(),c=vdPor(cad.clientes,V.cliId);if(!c)return aviso('Escolha o cliente.',true);
+  if(vdDespFechada(V.data))return aviso('Despesca da semana encerrada — reabra para lançar.',true);
+  const itens=V.itens.filter(i=>(i.pesadas||[]).length);if(!itens.length)return aviso('Lance pelo menos uma pesada.',true);
+  if(itens.some(i=>!(Number(i.preco)>0)))return aviso('Informe o preço por kg de todos os itens.',true);if(!V.venc)return aviso('Informe o vencimento.',true);
+  const div=itens.filter(i=>!(c.precos&&Number(c.precos[i.classeId])===Number(i.preco)));
+  const vai=salvaPreco=>{if(salvaPreco){const cc=vdCad(),x=vdPor(cc.clientes,c.id);x.precos=x.precos||{};div.forEach(i=>x.precos[i.classeId]=Number(i.preco));vdToque(x);vdSalvaCad(cc)}
+    const d=vdDespDaData(V.data,true),ant=V.editId?get('vd_vendas',V.editId):null;
+    const v=Object.assign({},ant||{},{id:V.editId||'vd-'+uid(),data:V.data,despescaId:d.id,clienteId:c.id,cliente:c.nome,itens:itens.map(i=>({classeId:i.classeId,produtoId:i.produtoId,produto:i.produto,classe:i.classe,preco:Number(i.preco),pesadas:i.pesadas.slice()})),venc:V.venc,cond:V.cond,nf:V.nf.trim(),obs:V.obs.trim(),vendedor:ant?ant.vendedor:usuario()});
+    delete v.excluido;v.peso=vdPeso(v);v.valor=vdValor(v);vdSalva('vendas',v,!ant);
+    const rv=vdL('receb').find(p=>p.vendaId===v.id);
+    if(V.cond!=='A PRAZO'&&V.recebido)vdSalva('receb',Object.assign({},rv||{},{id:rv?rv.id:'rc-'+uid(),data:v.data,clienteId:c.id,cliente:c.nome,valor:v.valor,forma:V.cond,doc:v.nf,obs:'Pago na venda',vendaId:v.id,vendedor:v.vendedor}),!rv);else if(rv)vdApaga('receb',rv.id);
+    ls.set('gp_vd_rascV',null);const editou=!!ant;VDV=null;vdNumerar();
+    janela(editou?'Venda alterada':'Venda gravada','<div class="caixa">Cliente: <b>'+esc(v.cliente)+'</b><br>Peso: <b>'+vdKg(v.peso)+' kg</b> · Valor: <b>'+rs(v.valor)+'</b><br>Vencimento: <b>'+df(v.venc)+'</b> · '+esc(v.cond)+'</div><p class="msg">'+(v.num?esc(vdNum(v)):'O número do título é gerado assim que a venda chega ao banco.')+'</p>',
+      {peq:1,botoes:[{t:'Imprimir nota',fn:f=>{f();vdImprimeNota(get('vd_vendas',v.id)||v)}},{t:editou?'Voltar':'Nova venda',c:'ok',fn:f=>{f();editou?NAV.voltar():NAV.re()}}]});if(!editou)NAV.re()};
+  if(div.length)janela('Preço diferente do negociado','<div class="tw"><table class="t"><thead><tr><th>Item</th><th class="n">Negociado</th><th class="n">Nesta venda</th></tr></thead><tbody>'+div.map(i=>'<tr><td>'+esc(i.produto+' '+i.classe)+'</td><td class="n">'+(c.precos&&c.precos[i.classeId]!=null?rs(c.precos[i.classeId]):'—')+'</td><td class="n"><b>'+rs(i.preco)+'</b></td></tr>').join('')+'</tbody></table></div><p class="msg">O preço fica gravado nesta venda e não muda com renegociações futuras.</p>',
+    {botoes:[{t:'Voltar e corrigir',fn:f=>f()},{t:'Gravar só nesta venda',c:'sec',fn:f=>{f();vai(false)}},{t:'Gravar e salvar como preço do cliente',c:'ok',fn:f=>{f();vai(true)}}]});else vai(false)}
+function vdImprimeNota(v){const P=vdCad().params,p=vdPosicao(v.clienteId);
+  imprimirHTML('Nota de venda — '+v.cliente,'<p><b>'+esc(P.empresa)+'</b> · '+esc(P.unidade)+' · '+esc(vdNum(v))+'</p><p>Cliente: <b>'+esc(v.cliente)+'</b><br>Data: '+df(v.data)+' · Vencimento: <b>'+df(v.venc)+'</b> · '+esc(v.cond||'A PRAZO')+(v.nf?' · NF '+esc(v.nf):'')+'</p>'+
+    '<table class="t"><thead><tr><th>Peixe</th><th>Classe</th><th class="n">Pesadas</th><th class="n">Peso (kg)</th><th class="n">R$/kg</th><th class="n">Valor</th></tr></thead><tbody>'+(v.itens||[]).map(i=>'<tr><td>'+esc(i.produto)+'</td><td>'+esc(i.classe)+'</td><td class="n">'+(i.pesadas||[]).map(x=>vdKg(x)).join(' + ')+'</td><td class="n">'+vdKg(vdPesoIt(i))+'</td><td class="n">'+rs(i.preco)+'</td><td class="n">'+rs(vdValIt(i))+'</td></tr>').join('')+
+    '<tr class="tot"><td colspan="3"><b>TOTAL</b></td><td class="n"><b>'+vdKg(vdPeso(v))+'</b></td><td></td><td class="n"><b>'+rs(vdValor(v))+'</b></td></tr></tbody></table>'+(Math.abs(p.aberto-vdValor(v))>0.004?'<p>Saldo total em aberto do cliente: <b>'+rs(p.aberto)+'</b></p>':'')+(P.contato?'<p>'+esc(P.contato)+'</p>':''))}
+function vdEditarVenda(v){if(vdDespFechada(v.data))return aviso('Despesca encerrada — reabra para alterar.',true);
+  VDV={editId:v.id,num:v.num,data:v.data,cliId:v.clienteId,itens:(v.itens||[]).map(i=>Object.assign({},i,{id:uid(),pesadas:(i.pesadas||[]).slice()})),ia:0,cond:v.cond||'A PRAZO',venc:v.venc,vencManual:true,recebido:vdL('receb').some(p=>p.vendaId===v.id),nf:v.nf||'',obs:v.obs||''};
+  NAV.ir('Editar venda',telaVdVender,'⚖️')}
+function vdExcluirVenda(v,depois){if(vdDespFechada(v.data))return aviso('Despesca encerrada — reabra para excluir.',true);
+  confirmar('Excluir a venda de <b>'+esc(v.cliente)+'</b> ('+rs(vdValor(v))+')? O recebimento feito na própria venda também é excluído.',()=>{vdL('receb').filter(p=>p.vendaId===v.id).forEach(p=>vdApaga('receb',p.id));vdApaga('vendas',v.id);aviso('Venda excluída.');depois&&depois()})}
+/* ---------- VENDAS EFETIVADAS ---------- */
+const VDF={de:null,ate:null,cli:'',sem:''};
+function telaVdVendas(el){cssVd();const cad=vdCad();if(!VDF.de){VDF.ate=hoje();VDF.de=somaDias(hoje(),-30)}
+  const L=vdL('vendas').filter(v=>(!VDF.de||v.data>=VDF.de)&&(!VDF.ate||v.data<=VDF.ate)&&(!VDF.cli||v.clienteId===VDF.cli)&&(!VDF.sem||v.despescaId===VDF.sem)).sort((a,b)=>String(b.data).localeCompare(String(a.data))||String(b.registradoEm||'').localeCompare(String(a.registradoEm||'')));
+  const tP=L.reduce((s,v)=>s+vdPeso(v),0),tV=L.reduce((s,v)=>s+vdValor(v),0);
+  el.innerHTML='<div class="caixa"><div class="form"><div class="f s3"><label>De</label><input type="date" id="vfd" value="'+VDF.de+'"></div><div class="f s3"><label>Até</label><input type="date" id="vfa" value="'+VDF.ate+'"></div>'+
+    '<div class="f s3"><label>Cliente</label>'+selHtml('vfc',cad.clientes.slice().sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt')).map(x=>({v:x.id,t:vdNomeCli(x)})),VDF.cli,'Todos')+'</div><div class="f s3"><label>Despesca (semana)</label>'+selHtml('vfs',cad.despescas.slice().sort((a,b)=>String(b.ini).localeCompare(String(a.ini))).map(x=>({v:x.id,t:x.descricao})),VDF.sem,'Todas')+'</div></div>'+
+    '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" id="vfn">⚖️ Nova venda</button></div></div>'+
+    '<div class="tw">'+(L.length?'<table class="t"><thead><tr><th>Título</th><th>Data</th><th>Cliente</th><th>Itens</th><th class="n">Peso (kg)</th><th class="n">Valor</th><th>Condição</th><th>Vencimento</th><th>Situação</th><th>Vendedor</th><th>Ações</th></tr></thead><tbody>'+
+      L.map(v=>'<tr><td>'+esc(vdNumC(v))+'</td><td>'+df(v.data)+'</td><td>'+esc(v.cliente)+'</td><td style="white-space:normal;max-width:280px"><small>'+esc((v.itens||[]).map(i=>i.produto+' '+i.classe).join(', '))+'</small></td><td class="n">'+vdKg(vdPeso(v))+'</td><td class="n">'+rs(vdValor(v))+'</td><td>'+esc(v.cond||'A PRAZO')+'</td><td>'+df(v.venc)+'</td><td>'+vdSitVenda(v)+'</td><td>'+esc(v.vendedor||'')+'</td><td style="white-space:nowrap"><button class="btn pq sec" data-vn="'+esc(v.id)+'" title="Imprimir nota">🖨</button> <button class="btn pq sec" data-ve="'+esc(v.id)+'" title="Editar">✏️</button> <button class="btn pq er" data-vx="'+esc(v.id)+'" title="Excluir">🗑</button></td></tr>').join('')+
+      '<tr class="tot"><td colspan="4"><b>Total ('+L.length+')</b></td><td class="n"><b>'+vdKg(tP)+'</b></td><td class="n"><b>'+rs(tV)+'</b></td><td colspan="5">Preço médio '+(tP?rs(tV/tP)+'/kg':'—')+'</td></tr></tbody></table>':'<div class="vazio">Nenhuma venda no período.</div>')+'</div>';
+  const g=s=>el.querySelector(s),re=()=>telaVdVendas(el);
+  g('#vfd').onchange=e=>{VDF.de=e.target.value;re()};g('#vfa').onchange=e=>{VDF.ate=e.target.value;re()};g('#vfc').onchange=e=>{VDF.cli=e.target.value;re()};g('#vfs').onchange=e=>{VDF.sem=e.target.value;re()};
+  g('#vfn').onclick=()=>{VDV=null;NAV.ir('Vender',telaVdVender,'⚖️')};
+  el.querySelectorAll('[data-vn]').forEach(b=>b.onclick=()=>vdImprimeNota(get('vd_vendas',b.dataset.vn)));
+  el.querySelectorAll('[data-ve]').forEach(b=>b.onclick=()=>vdEditarVenda(get('vd_vendas',b.dataset.ve)));
+  el.querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>vdExcluirVenda(get('vd_vendas',b.dataset.vx),re))}
+/* ---------- CLIENTES ---------- */
+function telaVdClientes(el){const cad=vdCad();const st=telaVdClientes.st||(telaVdClientes.st={q:'',in:false});
+  const L=cad.clientes.filter(c=>(st.in||!c.inativo)&&(!st.q||(c.nome+' '+(c.apelido||'')+' '+(c.cidade||'')).toLowerCase().includes(st.q.toLowerCase()))).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt')).map(c=>({c,p:vdPosicao(c.id)}));
+  el.innerHTML='<div class="caixa"><div class="form"><div class="f s6"><label>Buscar</label><input id="vlq" value="'+esc(st.q)+'" placeholder="Nome, apelido ou cidade"></div><div class="f s3" style="align-self:end"><label class="chk"><input type="checkbox" id="vli"'+(st.in?' checked':'')+'> Mostrar inativos</label></div><div class="f s3" style="align-self:end"><button class="btn" id="vln">+ Novo cliente</button></div></div></div>'+
+    '<div class="tw">'+(L.length?'<table class="t"><thead><tr><th>Nome</th><th>Apelido</th><th>Telefone</th><th>Cidade</th><th class="n">Prazo</th><th class="n">Em aberto</th><th class="n">Vencido</th><th>Tipo</th><th>Ações</th></tr></thead><tbody>'+
+      L.map(({c,p})=>'<tr'+(c.inativo?' style="opacity:.55"':'')+'><td>'+esc(c.nome)+'</td><td>'+esc(c.apelido||'')+'</td><td>'+esc(c.tel||'')+'</td><td>'+esc(c.cidade||'')+'</td><td class="n">'+(c.prazo||0)+' d</td><td class="n">'+rs(p.aberto)+'</td><td class="n" style="color:'+(p.vencido>0?'#c0392b':'inherit')+'">'+rs(p.vencido)+'</td><td>'+(c.cliente!==false?'Cliente':'')+(c.doacao?(c.cliente!==false?' · ':'')+'Doação':'')+(c.inativo?' · Inativo':'')+'</td><td style="white-space:nowrap"><button class="btn pq sec" data-ce="'+esc(c.id)+'">✏️</button> <button class="btn pq sec" data-cp="'+esc(c.id)+'" title="Preços negociados">💲</button></td></tr>').join('')+
+      '<tr class="tot"><td colspan="5"><b>Total ('+L.length+')</b></td><td class="n"><b>'+rs(L.reduce((s,x)=>s+x.p.aberto,0))+'</b></td><td class="n"><b>'+rs(L.reduce((s,x)=>s+x.p.vencido,0))+'</b></td><td colspan="2"></td></tr></tbody></table>':'<div class="vazio">Nenhum cliente.</div>')+'</div>';
+  const g=s=>el.querySelector(s),re=()=>telaVdClientes(el);
+  g('#vlq').oninput=e=>{st.q=e.target.value;clearTimeout(st.t);st.t=setTimeout(()=>{re();const i=el.querySelector('#vlq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};g('#vli').onchange=e=>{st.in=e.target.checked;re()};
+  g('#vln').onclick=()=>vdFormCliente(null,re);
+  el.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>vdFormCliente(vdPor(vdCad().clientes,b.dataset.ce),re));
+  el.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>{const cc=vdCad(),c=vdPor(cc.clientes,b.dataset.cp),cls=vdAtivos(cc.classes);c.precos=c.precos||{};
+    const j=janela('Preços negociados — '+c.nome,'<div class="tw"><table class="t"><thead><tr><th>Peixe</th><th>Classe</th><th class="n">Referência</th><th class="n">Preço do cliente (R$/kg)</th></tr></thead><tbody>'+cls.map(x=>{const p=vdPor(cc.produtos,x.produtoId);return '<tr><td>'+esc(p?p.nome:'')+'</td><td>'+esc(x.nome)+'</td><td class="n">'+(x.preco?rs(x.preco):'—')+'</td><td class="n"><input data-pc="'+esc(x.id)+'" inputmode="decimal" style="max-width:120px;text-align:right" value="'+(c.precos[x.id]!=null?nf(c.precos[x.id],2):'')+'" placeholder="—"></td></tr>'}).join('')+'</tbody></table></div><p class="msg">Em branco = sem preço negociado (usa a referência da classe).</p>',
+      {botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{j.el.querySelectorAll('[data-pc]').forEach(i=>{const v=String(i.value).trim();if(v==='')delete c.precos[i.dataset.pc];else c.precos[i.dataset.pc]=num(v)});vdToque(c);vdSalvaCad(cc);f();aviso('Preços salvos.');re()}}]})})}
+/* ---------- PEIXES E PREÇOS / PARÂMETROS ---------- */
+function telaVdPeixes(el){const cad=vdCad();
+  el.innerHTML='<div class="caixa"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Peixes e classificações</h3><span><button class="btn sec" id="vpp">+ Peixe</button> <button class="btn" id="vpc">+ Classificação</button></span></div></div>'+
+    cad.produtos.filter(p=>!p.excluido).map(p=>{const cs=cad.classes.filter(c=>c.produtoId===p.id&&!c.excluido);return '<div class="caixa"><div style="display:flex;justify-content:space-between"><b style="font-size:16px;color:#0b5a82">'+esc(p.nome)+(p.inativo?' '+tg('Inativo',{Inativo:'t-cz'}):'')+'</b><button class="btn pq sec" data-pp="'+esc(p.id)+'">✏️</button></div><div class="tw" style="margin-top:6px">'+(cs.length?'<table class="t"><thead><tr><th>Classificação</th><th class="n">Preço de referência (R$/kg)</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+cs.map(c=>'<tr'+(c.inativo?' style="opacity:.55"':'')+'><td>'+esc(c.nome)+'</td><td class="n">'+(c.preco?rs(c.preco):'—')+'</td><td>'+(c.inativo?'Inativa':'Ativa')+'</td><td><button class="btn pq sec" data-pc="'+esc(c.id)+'">✏️</button></td></tr>').join('')+'</tbody></table>':'<div class="vazio">Sem classificações.</div>')+'</div></div>'}).join('')+
+    '<div class="caixa"><h3 style="margin-top:0">Parâmetros da venda</h3><div class="form"><div class="f s3"><label>Prazo padrão (dias)</label><input id="vpz" inputmode="numeric" value="'+esc(cad.params.prazo)+'"></div><div class="f s3"><label>Tolerância de atraso (dias)</label><input id="vpt" inputmode="numeric" value="'+esc(cad.params.tolerancia||0)+'"></div>'+
+    '<div class="f s6" style="align-self:end"><label class="chk"><input type="checkbox" id="vpa"'+(cad.params.alerta?' checked':'')+'> Alertar ao vender para cliente com título vencido</label><label class="chk"><input type="checkbox" id="vpb"'+(cad.params.bloquear?' checked':'')+'> Bloquear (só libera com a senha da gestão)</label></div>'+
+    '<div class="f s4"><label>Empresa (nas notas)</label><input id="vpe" value="'+esc(cad.params.empresa||'')+'"></div><div class="f s4"><label>Unidade</label><input id="vpu" value="'+esc(cad.params.unidade||'')+'"></div><div class="f s4"><label>Contato (rodapé da nota)</label><input id="vpo" value="'+esc(cad.params.contato||'')+'"></div></div>'+
+    '<div style="text-align:right;margin-top:8px"><button class="btn ok" id="vps">Salvar parâmetros</button></div></div>';
+  const g=s=>el.querySelector(s),re=()=>telaVdPeixes(el);
+  const formP=p0=>{const cc=vdCad(),n=!p0,p=n?{}:vdPor(cc.produtos,p0);const j=janela(n?'Novo peixe':'Editar peixe','<div class="form"><div class="f s12"><label>Nome*</label><input id="vfpn" value="'+esc(p.nome||'')+'"></div>'+(n?'':'<div class="f s12"><label class="chk"><input type="checkbox" id="vfpi"'+(p.inativo?' checked':'')+'> Inativo</label></div>')+'</div>',
+    {peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{const nm=j.el.querySelector('#vfpn').value.trim().toUpperCase();if(!nm)return aviso('Informe o nome.',true);p.nome=nm;if(!n)p.inativo=j.el.querySelector('#vfpi').checked;else{p.id='p-'+uid();cc.produtos.push(p)}vdToque(p);vdSalvaCad(cc);f();re()}}]})};
+  const formC=c0=>{const cc=vdCad(),n=!c0,c=n?{produtoId:(vdAtivos(cc.produtos)[0]||{}).id}:vdPor(cc.classes,c0);const j=janela(n?'Nova classificação':'Editar classificação','<div class="form"><div class="f s6"><label>Peixe*</label>'+selHtml('vfcp',vdAtivos(cc.produtos).map(p=>({v:p.id,t:p.nome})),c.produtoId)+'</div><div class="f s6"><label>Nome*</label><input id="vfcn" value="'+esc(c.nome||'')+'"></div><div class="f s6"><label>Preço de referência (R$/kg)</label><input id="vfcv" inputmode="decimal" value="'+(c.preco?nf(c.preco,2):'')+'"></div>'+(n?'':'<div class="f s6" style="align-self:end"><label class="chk"><input type="checkbox" id="vfci"'+(c.inativo?' checked':'')+'> Inativa</label></div>')+'</div>',
+    {botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{const g2=s=>j.el.querySelector(s),nm=g2('#vfcn').value.trim();if(!nm)return aviso('Informe o nome.',true);Object.assign(c,{produtoId:g2('#vfcp').value,nome:nm,preco:num(g2('#vfcv').value)||0});if(!n)c.inativo=g2('#vfci').checked;else{c.id='c-'+uid();cc.classes.push(c)}vdToque(c);vdSalvaCad(cc);f();re()}}]})};
+  g('#vpp').onclick=()=>formP(null);g('#vpc').onclick=()=>formC(null);el.querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>formP(b.dataset.pp));el.querySelectorAll('[data-pc]').forEach(b=>b.onclick=()=>formC(b.dataset.pc));
+  g('#vps').onclick=()=>{const cc=vdCad();Object.assign(cc.params,{prazo:Math.max(0,parseInt(g('#vpz').value)||0),tolerancia:Math.max(0,parseInt(g('#vpt').value)||0),alerta:g('#vpa').checked,bloquear:g('#vpb').checked,empresa:g('#vpe').value.trim(),unidade:g('#vpu').value.trim(),contato:g('#vpo').value.trim(),alt:new Date().toISOString()});vdSalvaCad(cc);aviso('Parâmetros salvos.')}}
+/* ---------- início da Venda direta ---------- */
+function telaVdInicio(el){cssVd();cssDop();const h=hoje(),seg=vdSeg(h),V=vdL('vendas'),cad=vdCad();
+  const vh=V.filter(v=>v.data===h),vs=V.filter(v=>v.data>=seg&&v.data<=somaDias(seg,6));let ab=0,ve=0;cad.clientes.forEach(c=>{const p=vdPosicao(c.id);ab+=p.aberto;ve+=p.vencido});
+  const k=(t,v,s)=>'<div class="dop-k"><small>'+t+'</small><b>'+v+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>',nA=DOP.L.filter(x=>x.status==='env').length;
+  const B=[['vend','⚖️','Vender'],['vendas','🧾','Vendas efetivadas'],['cli','👥','Clientes'],['pex','🐠','Peixes e preços'],['dop','🪣','Despesca operacional'],['apr','✅','Aprovação de despescas'+(nA?' ('+nA+')':'')],['old','🛒','App antigo (telas ainda não migradas)']];
+  el.innerHTML='<div class="dop-tot">'+k('Vendas hoje',rs(vh.reduce((s,v)=>s+vdValor(v),0)),vdKg(vh.reduce((s,v)=>s+vdPeso(v),0))+' kg · '+vh.length+' venda(s)')+k('Vendas da semana',rs(vs.reduce((s,v)=>s+vdValor(v),0)),vdKg(vs.reduce((s,v)=>s+vdPeso(v),0))+' kg · '+esc(vdDescSem(h).split('|')[1]||''))+k('Em aberto (clientes)',rs(ab))+'<div class="dop-k"><small>Vencido</small><b style="color:'+(ve>0?'#c0392b':'inherit')+'">'+rs(ve)+'</b></div></div>'+
+    '<div class="dop-tq">'+B.map(b=>'<button class="dop-c" data-vi="'+b[0]+'" style="text-align:center;padding:18px"><div style="font-size:30px">'+b[1]+'</div><b style="font-size:15px;color:#0b3a5a">'+b[2]+'</b></button>').join('')+'</div>'+
+    '<div class="dop-nota">Venda direta no padrão do site (etapa 1: Vender, Vendas efetivadas, Clientes, Peixes e preços). Os dados continuam <b>separados</b> do restante do sistema e são os mesmos do app antigo, que segue disponível para as telas ainda não migradas.</div>';
+  const go={vend:()=>{VDV=VDV&&VDV.editId?null:VDV;NAV.ir('Vender',telaVdVender,'⚖️')},vendas:()=>NAV.ir('Vendas efetivadas',telaVdVendas,'🧾'),cli:()=>NAV.ir('Clientes',telaVdClientes,'👥'),pex:()=>NAV.ir('Peixes e preços',telaVdPeixes,'🐠'),dop:()=>NAV.ir('Despesca operacional',telaDespOper,'🪣'),apr:()=>NAV.ir('Aprovação de despescas',telaDespAprov,'✅'),old:()=>NAV.ir('App antigo',telaVendaDireta,'🛒')};
+  el.querySelectorAll('[data-vi]').forEach(b=>b.onclick=go[b.dataset.vi])}
 /* ---------- Previsão de despesca ---------- */
 /* Previsão de despesca (igual ao Meu Pescado: modos Taxa/GMD, data prevista = hoje + (alvo − biometria atual) ÷ taxa) */
 const PREV=Object.assign({modo:'gmd',taxa:null,alvo:null,tq:'',abertos:new Set()},{});PREV.abertos=new Set();
