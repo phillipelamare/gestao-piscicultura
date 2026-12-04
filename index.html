@@ -426,12 +426,15 @@ async function carregar(){
   try{
     const desde=somaDias(hoje(),-120);
     for(const t of TIPOS){
-      let de=0;const pg=1000;
+      let de=0;const pg=1000;const novo=new Map();
       while(true){let q=DB.sb.from('registros').select('id,dados,excluido').eq('tipo',t).eq('excluido',false).range(de,de+pg-1);
         if(PESADOS.includes(t))q=q.gte('dados->>data',desde);
         const{data,error}=await q;if(error)throw error;
-        data.forEach(r=>DB.m[t].set(r.id,Object.assign(r.dados,{_id:r.id})));
+        data.forEach(r=>novo.set(r.id,Object.assign(r.dados,{_id:r.id})));
         if(data.length<pg)break;de+=pg}
+      /* a base manda: o que foi excluído (aqui ou em outro aparelho) não volta do cache do aparelho; só se mantêm as alterações locais ainda não enviadas */
+      DB.fila.filter(f=>f.tipo===t).forEach(f=>novo.set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido})));
+      DB.m[t]=novo;
     }
     const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c);
     status(true);marcarAtualizado();enviarFila();
