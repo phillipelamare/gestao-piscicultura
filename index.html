@@ -417,12 +417,15 @@ let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()
 async function excluir(t,id){const o=get(t,id);if(!o)return;o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
 async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
-  try{while(DB.fila.length){const lote=DB.fila.slice(0,200);const{error}=await DB.sb.from('registros').upsert(lote,{onConflict:'tipo,id'});if(error)throw error;DB.fila.splice(0,lote.length);ls.set('gp_fila',DB.fila)}status(true)}
-  catch(e){status(false)}
+  /* a mesma ficha pode ter sido salva várias vezes sem internet: envia só a versão mais recente de cada uma
+     (o banco recusa o lote inteiro se a mesma ficha aparece duas vezes no mesmo envio) */
+  try{while(DB.fila.length){const n=Math.min(DB.fila.length,400),m=new Map();DB.fila.slice(0,n).forEach(f=>m.set(f.tipo+'|'+f.id,f));const lote=[...m.values()];
+      const{error}=await DB.sb.from('registros').upsert(lote,{onConflict:'tipo,id'});if(error)throw error;DB.fila.splice(0,n);ls.set('gp_fila',DB.fila)}DB.erroEnvio='';status(true)}
+  catch(e){DB.erroEnvio=String(e&&(e.message||e))||'erro';status(navigator.onLine?true:false)}
   enviarFila.ocup=false;try{document.dispatchEvent(new CustomEvent('gp-conexao'))}catch(e){}
 }
 const VERSAO='v1';
-function status(on){DB.on=on;const p=$('#pill');if(SIM){p.className='pill sim';p.textContent='Simulação';return}p.className='pill'+(on?'':' off');p.textContent=on?(DB.fila.length?'Enviando…':'Nuvem ok ✓'):'Off-line ('+DB.fila.length+')'}
+function status(on){DB.on=on;const p=$('#pill');if(SIM){p.className='pill sim';p.textContent='Simulação';return}p.className='pill'+(on?'':' off');p.textContent=on?(DB.fila.length?(DB.erroEnvio?'Envio pendente ('+DB.fila.length+')':'Enviando…'):'Nuvem ok ✓'):'Off-line ('+DB.fila.length+')'}
 function marcarAtualizado(){const d=new Date();$('#atz').textContent='Atualizado '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' às '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' – '+VERSAO}
 async function carregar(){
   if(SIM){semearSimulacao();return}
@@ -3824,7 +3827,7 @@ function dopLocais(el,depois){const L=ls.get('gp_desp_oper',[]);if(!L.length)ret
 /* faixa de conexão da Despesca operacional (atualiza sozinha) */
 function dopNet(){const b=document.getElementById('dopNet');if(!b)return;const n=DB.fila.length,on=DB.on!==false;
   b.style.cssText=on?'':'background:#fdecea;border-color:#e6a19a;color:#a32020';
-  b.innerHTML=(on?'🟢 Com internet.':'🔴 Sem internet: pode continuar lançando normalmente.')+(n?' <b>'+n+'</b> lançamento(s) guardado(s) no aparelho aguardando envio'+(on?' — enviando…':' — sobem sozinhos quando a conexão voltar.'):on?' Tudo enviado.':'')}
+  b.innerHTML=(on?'🟢 Com internet.':'🔴 Sem internet: pode continuar lançando normalmente.')+(n?' <b>'+n+'</b> lançamento(s) guardado(s) no aparelho aguardando envio'+(on?' — enviando…':' — sobem sozinhos quando a conexão voltar.'):on?' Tudo enviado.':'')+(n&&DB.erroEnvio?'<br><small>Última tentativa: '+esc(DB.erroEnvio)+'</small>':'')}
 document.addEventListener('gp-conexao',dopNet);
 /* tela do engenheiro: despesca do dia → tanques */
 const DOPE=Object.assign({data:null,aberto:null},ls.get('gp_dope',{}));const dopeGuarda=()=>ls.set('gp_dope',{data:DOPE.data,aberto:DOPE.aberto});
