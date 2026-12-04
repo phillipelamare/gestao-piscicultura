@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0b4f8a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="venda-direta/icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Gestão Piscicultura</title>
 <style>
 /* VOICE: sistema de trabalho da fazenda, formal e direto
@@ -405,10 +408,12 @@ async function salvar(t,o){
   o=Object.assign({},o);if(!o._id)o._id=uid();
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
   DB.m[t].set(String(o._id),o);
-  if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila()}
+  if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila();cacheDepois()}
   try{window.FJK_RASCUNHO&&FJK_RASCUNHO.limpar()}catch(e){} /* salvou: apaga o rascunho do que estava sendo digitado */
   return o;
 }
+/* cópia local dos dados (para abrir sem internet) acompanha os lançamentos */
+let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()=>{try{const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c)}catch(e){}},2000)}
 async function excluir(t,id){const o=get(t,id);if(!o)return;o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
 async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
@@ -423,6 +428,8 @@ async function carregar(){
   if(SIM){semearSimulacao();return}
   const cache=ls.get('gp_cache',null);
   if(cache)for(const t in cache)(cache[t]||[]).forEach(o=>DB.m[t]&&DB.m[t].set(String(o._id),o));
+  /* o que foi lançado sem internet e ainda não subiu também aparece (inclusive depois de recarregar off-line) */
+  DB.fila.forEach(f=>{if(DB.m[f.tipo])DB.m[f.tipo].set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido}))});
   if(!window.supabase){status(false);return}
   DB.sb=DB.sb||window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
   try{
@@ -442,7 +449,7 @@ async function carregar(){
     status(true);marcarAtualizado();enviarFila();
     DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
       if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe();
-  }catch(e){status(false);aviso('Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.',true)}
+  }catch(e){status(false);aviso(navigator.onLine?'Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.':'Sem internet: trabalhando com os dados salvos no aparelho. Os lançamentos serão enviados quando a conexão voltar.',!navigator.onLine?false:true)}
 }
 async function buscarHistorico(t,campo,valor,desde,ate){
   /* nutrição e estoque antigos ficam no banco e são buscados quando pedidos */
@@ -452,7 +459,7 @@ async function buscarHistorico(t,campo,valor,desde,ate){
     const{data,error}=await q;if(error)break;data.forEach(r=>{const o=Object.assign(r.dados,{_id:r.id});out.push(o);DB.m[t].set(r.id,o)});if(data.length<1000)break;de+=1000}
   return out;
 }
-window.addEventListener('online',()=>{status(true);enviarFila()});window.addEventListener('offline',()=>status(false));
+window.addEventListener('online',()=>{status(true);enviarFila()});setInterval(()=>{if(DB.fila.length&&navigator.onLine)enviarFila()},20000);window.addEventListener('offline',()=>status(false));
 setInterval(enviarFila,15000);
 
 function semearSimulacao(){
@@ -3816,7 +3823,9 @@ function telaDespOper(el){cssDop();if(!DOPE.data)DOPE.data=hoje();dopeGuarda();
     '<h3 style="color:#0b5a82;margin:6px 0">Tanques da despesca de '+df(DOPE.data)+'</h3>'+(D.length?'<div class="dop-tq">'+D.map(card).join('')+'</div>':'<div class="vazio" style="margin-bottom:12px">Nenhum tanque aberto nesta data. Use “+ Abrir tanque”.</div>')+
     (D.length?'<div class="dop-tot"><div class="dop-k"><small>Tanques</small><b>'+D.length+'</b></div><div class="dop-k"><small>Bags</small><b>'+nf(sm.n)+'</b></div><div class="dop-k"><small>Peixes</small><b>'+nf(sm.pe)+'</b></div><div class="dop-k li"><small>Peso líquido do dia</small><b>'+nf(sm.li,3)+' kg</b></div></div>':'')+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ok dop-bt" id="dtx"'+(fin.length&&!ab.length?'':' disabled')+'>📤 Transmitir para aprovação'+(fin.length?' ('+fin.length+' tanque'+(fin.length>1?'s':'')+')':'')+'</button><small style="color:#667">'+(ab.length?'Finalize '+(ab.length>1?'os tanques':'o tanque')+' '+ab.map(dopNomeT).join(', ')+' para transmitir.':fin.length?'Todos os tanques finalizados.':D.length?'Nada pendente de transmissão.':'')+'</small></div>';
-  const g=s=>el.querySelector(s);dopLocais(el,()=>telaDespOper(el));
+  {const n=DB.fila.length,on=navigator.onLine;el.insertAdjacentHTML('afterbegin','<div class="dop-nota" style="'+(on?'':'background:#fdecea;border-color:#e6a19a;color:#a32020')+'">'+(on?'🟢 Com internet.':'🔴 Sem internet: pode continuar lançando normalmente.')+(n?' <b>'+n+'</b> lançamento(s) guardado(s) no aparelho aguardando envio — sobem sozinhos quando a conexão voltar.':on?' Tudo enviado.':'')+'</div>');
+   el.insertAdjacentHTML('beforeend','<label class="chk" style="margin-top:14px"><input type="checkbox" id="dabr"'+(ls.get('gp_abrir_dop',false)?' checked':'')+'> Neste aparelho, abrir o sistema direto na Despesca operacional</label>')}
+  const g=s=>el.querySelector(s);dopLocais(el,()=>telaDespOper(el));g('#dabr').onchange=e=>ls.set('gp_abrir_dop',e.target.checked);
   g('#ddia').onchange=e=>{DOPE.data=e.target.value||hoje();telaDespOper(el)};
   el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{DOPE.aberto=b.dataset.ab;telaDespOper(el)});
   g('#dnt').onclick=()=>{const usados=new Set(D.map(x=>String(x.lote)));const ops=povoados().filter(l=>!usados.has(String(l._id))).sort((a,b)=>String(nomeT(a.fk_tanque)).localeCompare(String(nomeT(b.fk_tanque)),'pt',{numeric:true})).map(l=>({v:l._id,t:nomeT(l.fk_tanque)+' – '+l.nome_lote+' ('+nf(l.populacao_atual)+' un · '+nf(l.biometria,0)+' g)'}));
@@ -3824,7 +3833,7 @@ function telaDespOper(el){cssDop();if(!DOPE.data)DOPE.data=hoje();dopeGuarda();
     const emD=D.filter(x=>x.status==='aberto');
     if(emD.length)return confirmar('O tanque '+emD.map(dopNomeT).join(', ')+' ainda está em despesca. Finalizar e abrir outro tanque?',()=>{emD.forEach(x=>{if(x.bags&&x.bags.length){const r=Object.assign({},x,{status:'final',finalizado_em:new Date().toISOString()});DOP.grava(r)}});abrir()},{sim:'Finalizar e abrir',cls:'ok'});abrir()};
   g('#dtx').onclick=()=>{const F=doDia().filter(x=>x.status==='final'),s=dopSoma(F);
-    confirmar('Transmitir para aprovação a despesca de <b>'+df(DOPE.data)+'</b>: '+F.length+' tanque(s) ('+F.map(dopNomeT).join(', ')+'), '+nf(s.n)+' bags, '+nf(s.li,3)+' kg líquidos?',()=>{F.forEach(x=>DOP.grava(Object.assign({},x,{status:'env',enviado_em:new Date().toISOString()})));aviso('Despesca transmitida para aprovação.');telaDespOper(el)},{sim:'Transmitir',cls:'ok'})};
+    confirmar('Transmitir para aprovação a despesca de <b>'+df(DOPE.data)+'</b>: '+F.length+' tanque(s) ('+F.map(dopNomeT).join(', ')+'), '+nf(s.n)+' bags, '+nf(s.li,3)+' kg líquidos?',()=>{F.forEach(x=>DOP.grava(Object.assign({},x,{status:'env',enviado_em:new Date().toISOString()})));aviso(navigator.onLine?'Despesca transmitida para aprovação.':'Transmissão registrada. Sem internet agora: será enviada sozinha quando a conexão voltar.');telaDespOper(el)},{sim:'Transmitir',cls:'ok'})};
 }
 /* tela de aprovação: agrupada por dia */
 const DOPF={f:'env'};
@@ -3989,14 +3998,20 @@ function telaConfig(el){const c=get('config','geral')||{_id:'geral'};el.innerHTM
 
 /* =================== início =================== */
 if(SIM)$('#sim').hidden=false;
-const iniciar=()=>{marcarAtualizado();montarRail();NAV.pilha=[{t:'Início',fn:telaInicio}];NAV.re();setTimeout(async()=>{await autoCustosMP();await ratearPendentes()},5000)};
+const iniciar=()=>{marcarAtualizado();montarRail();NAV.pilha=[{t:'Início',fn:telaInicio}];NAV.re();
+  if(/[?&]abrir=despesca/.test(location.search)||ls.get('gp_abrir_dop',false))NAV.ir('Despesca operacional',telaDespOper,'🪣');setTimeout(async()=>{await autoCustosMP();await ratearPendentes()},5000)};
 $('#tela').innerHTML='<div class="vazio">Carregando dados…</div>';status(SIM||navigator.onLine);
 /* ---------- login (Supabase Auth): o banco só responde a usuários logados ---------- */
 async function exigirLogin(){
   if(SIM||!window.supabase)return;
   DB.sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'gp_auth'}});
-  const{data}=await DB.sb.auth.getSession();
+  /* sem internet: entra com a sessão já guardada no aparelho (o primeiro acesso precisa de internet) */
+  const salva=(()=>{try{return JSON.parse(localStorage.getItem('gp_auth')||'null')}catch(e){return null}})();
+  const offline=()=>{if(salva&&salva.user){DB.email=salva.user.email;DB.offline=true;return true}return false};
+  if(!navigator.onLine&&offline())return;
+  let data=null;try{data=(await Promise.race([DB.sb.auth.getSession(),new Promise(r=>setTimeout(()=>r({data:null,tempo:1}),8000))])).data}catch(e){}
   if(data&&data.session){DB.email=data.session.user.email;return}
+  if((!navigator.onLine||!data)&&offline())return;
   await new Promise(fim=>{
     const o=document.createElement('div');o.id='login';
     o.style.cssText='position:fixed;inset:0;z-index:9999;background:linear-gradient(115deg,#0b3f8c,#1f86e0);display:flex;align-items:center;justify-content:center;padding:18px';
@@ -4023,6 +4038,8 @@ async function sair(){
   try{await DB.sb.auth.signOut()}catch(e){}
   ['gp_cache','gp_fila'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});location.reload();
 }
+/* funciona sem internet: guarda o sistema e as bibliotecas no aparelho */
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 exigirLogin().then(carregar).then(()=>{if(!usuario())pedirUsuario(iniciar);else iniciar()});
 }
 </script>
