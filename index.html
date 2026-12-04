@@ -419,7 +419,7 @@ async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
   try{while(DB.fila.length){const lote=DB.fila.slice(0,200);const{error}=await DB.sb.from('registros').upsert(lote,{onConflict:'tipo,id'});if(error)throw error;DB.fila.splice(0,lote.length);ls.set('gp_fila',DB.fila)}status(true)}
   catch(e){status(false)}
-  enviarFila.ocup=false;
+  enviarFila.ocup=false;try{document.dispatchEvent(new CustomEvent('gp-conexao'))}catch(e){}
 }
 const VERSAO='v1';
 function status(on){DB.on=on;const p=$('#pill');if(SIM){p.className='pill sim';p.textContent='Simulação';return}p.className='pill'+(on?'':' off');p.textContent=on?(DB.fila.length?'Enviando…':'Nuvem ok ✓'):'Off-line ('+DB.fila.length+')'}
@@ -446,7 +446,7 @@ async function carregar(){
       DB.m[t]=novo;
     }
     const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c);
-    status(true);marcarAtualizado();enviarFila();
+    DB.carregado=true;status(true);marcarAtualizado();enviarFila();
     DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
       if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe();
   }catch(e){status(false);aviso(navigator.onLine?'Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.':'Sem internet: trabalhando com os dados salvos no aparelho. Os lançamentos serão enviados quando a conexão voltar.',!navigator.onLine?false:true)}
@@ -459,7 +459,18 @@ async function buscarHistorico(t,campo,valor,desde,ate){
     const{data,error}=await q;if(error)break;data.forEach(r=>{const o=Object.assign(r.dados,{_id:r.id});out.push(o);DB.m[t].set(r.id,o)});if(data.length<1000)break;de+=1000}
   return out;
 }
-window.addEventListener('online',()=>{status(true);enviarFila()});setInterval(()=>{if(DB.fila.length&&navigator.onLine)enviarFila()},20000);window.addEventListener('offline',()=>status(false));
+window.addEventListener('online',()=>{status(true);enviarFila()});
+/* verifica de verdade se há internet (o aviso do celular nem sempre chega): a cada 15 s, ao voltar ao app e quando o aparelho avisa.
+   Quando a conexão volta: renova o acesso, envia o que ficou guardado e, se o sistema abriu sem internet, carrega os dados do banco. */
+async function checarConexao(){if(SIM||checarConexao.ocup)return;checarConexao.ocup=true;let on=false;
+  try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),6000);const r=await fetch(CFG.SUPABASE_URL+'/auth/v1/health?x='+Date.now(),{headers:{apikey:CFG.SUPABASE_ANON_KEY},cache:'no-store',signal:ctl.signal});clearTimeout(t);on=r.status>0}catch(e){on=false}
+  const antes=DB.on;status(on);
+  try{if(on){if(antes===false){try{DB.sb&&await DB.sb.auth.getSession()}catch(e){}}
+    if(DB.fila.length)await enviarFila();
+    if(!DB.carregado&&DB.sb&&Date.now()-(checarConexao.ult||0)>60000){checarConexao.ult=Date.now();await carregar();if(DB.carregado&&!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}}catch(e){}
+  checarConexao.ocup=false;try{document.dispatchEvent(new CustomEvent('gp-conexao',{detail:{on}}))}catch(e){}}
+setInterval(checarConexao,15000);window.addEventListener('online',()=>setTimeout(checarConexao,500));window.addEventListener('offline',checarConexao);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checarConexao()});window.addEventListener('focus',checarConexao);setInterval(()=>{if(DB.fila.length&&navigator.onLine)enviarFila()},20000);window.addEventListener('offline',()=>status(false));
 setInterval(enviarFila,15000);
 
 function semearSimulacao(){
@@ -3810,6 +3821,11 @@ function dopLocais(el,depois){const L=ls.get('gp_desp_oper',[]);if(!L.length)ret
   const d=document.createElement('div');d.className='dop-nota';d.innerHTML='Há <b>'+L.length+'</b> pré-cadastro(s) guardado(s) só neste aparelho (versão anterior). <button class="btn pq ok" id="dlm">Enviar para o banco</button> <button class="btn pq sec" id="dld">Descartar</button>';el.prepend(d);
   d.querySelector('#dlm').onclick=async()=>{for(const x of L){const r=Object.assign({},x,{_id:x._id||x.id,status:x.status==='rasc'?'aberto':x.status});delete r.id;await salvar('desp_oper',r)}ls.set('gp_desp_oper',[]);aviso('Pré-cadastros enviados para o banco.');depois()};
   d.querySelector('#dld').onclick=()=>confirmar('Descartar os '+L.length+' pré-cadastro(s) guardados só neste aparelho?',()=>{ls.set('gp_desp_oper',[]);depois()},{sim:'Descartar'})}
+/* faixa de conexão da Despesca operacional (atualiza sozinha) */
+function dopNet(){const b=document.getElementById('dopNet');if(!b)return;const n=DB.fila.length,on=DB.on!==false;
+  b.style.cssText=on?'':'background:#fdecea;border-color:#e6a19a;color:#a32020';
+  b.innerHTML=(on?'🟢 Com internet.':'🔴 Sem internet: pode continuar lançando normalmente.')+(n?' <b>'+n+'</b> lançamento(s) guardado(s) no aparelho aguardando envio'+(on?' — enviando…':' — sobem sozinhos quando a conexão voltar.'):on?' Tudo enviado.':'')}
+document.addEventListener('gp-conexao',dopNet);
 /* tela do engenheiro: despesca do dia → tanques */
 const DOPE=Object.assign({data:null,aberto:null},ls.get('gp_dope',{}));const dopeGuarda=()=>ls.set('gp_dope',{data:DOPE.data,aberto:DOPE.aberto});
 function telaDespOper(el){cssDop();if(!DOPE.data)DOPE.data=hoje();dopeGuarda();
@@ -3823,7 +3839,7 @@ function telaDespOper(el){cssDop();if(!DOPE.data)DOPE.data=hoje();dopeGuarda();
     '<h3 style="color:#0b5a82;margin:6px 0">Tanques da despesca de '+df(DOPE.data)+'</h3>'+(D.length?'<div class="dop-tq">'+D.map(card).join('')+'</div>':'<div class="vazio" style="margin-bottom:12px">Nenhum tanque aberto nesta data. Use “+ Abrir tanque”.</div>')+
     (D.length?'<div class="dop-tot"><div class="dop-k"><small>Tanques</small><b>'+D.length+'</b></div><div class="dop-k"><small>Bags</small><b>'+nf(sm.n)+'</b></div><div class="dop-k"><small>Peixes</small><b>'+nf(sm.pe)+'</b></div><div class="dop-k li"><small>Peso líquido do dia</small><b>'+nf(sm.li,3)+' kg</b></div></div>':'')+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ok dop-bt" id="dtx"'+(fin.length&&!ab.length?'':' disabled')+'>📤 Transmitir para aprovação'+(fin.length?' ('+fin.length+' tanque'+(fin.length>1?'s':'')+')':'')+'</button><small style="color:#667">'+(ab.length?'Finalize '+(ab.length>1?'os tanques':'o tanque')+' '+ab.map(dopNomeT).join(', ')+' para transmitir.':fin.length?'Todos os tanques finalizados.':D.length?'Nada pendente de transmissão.':'')+'</small></div>';
-  {const n=DB.fila.length,on=navigator.onLine;el.insertAdjacentHTML('afterbegin','<div class="dop-nota" style="'+(on?'':'background:#fdecea;border-color:#e6a19a;color:#a32020')+'">'+(on?'🟢 Com internet.':'🔴 Sem internet: pode continuar lançando normalmente.')+(n?' <b>'+n+'</b> lançamento(s) guardado(s) no aparelho aguardando envio — sobem sozinhos quando a conexão voltar.':on?' Tudo enviado.':'')+'</div>');
+  {el.insertAdjacentHTML('afterbegin','<div class="dop-nota" id="dopNet"></div>');dopNet();
    el.insertAdjacentHTML('beforeend','<label class="chk" style="margin-top:14px"><input type="checkbox" id="dabr"'+(ls.get('gp_abrir_dop',false)?' checked':'')+'> Neste aparelho, abrir o sistema direto na Despesca operacional</label>')}
   const g=s=>el.querySelector(s);dopLocais(el,()=>telaDespOper(el));g('#dabr').onchange=e=>ls.set('gp_abrir_dop',e.target.checked);
   g('#ddia').onchange=e=>{DOPE.data=e.target.value||hoje();telaDespOper(el)};
