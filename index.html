@@ -70,8 +70,10 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}
 th{position:sticky;top:0;background:var(--az3);color:var(--az);font-weight:700;text-align:left;padding:8px;white-space:nowrap;cursor:pointer;border-bottom:1px solid var(--lin);z-index:1}
 th .ord{opacity:.45;font-size:10px;margin-left:3px}th.on .ord{opacity:1}
 td{padding:7px 8px;border-bottom:1px solid #edf1f5;white-space:nowrap}
+/* listagens zebradas: linhas alternadas branco / azul-claro (especificidade baixa: totais, grupos e destaques continuam com a própria cor) */
+:where(tbody>tr:nth-child(even))>td{background:#eef4f9}
 th.n,td.n{text-align:center}
-tr:hover td{background:#f7fafd}
+tr:hover td{background:#dfeefa}
 tr.tot td{font-weight:700;background:#f0f5fa;position:sticky;bottom:0}
 td .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600}
 .t-ok{background:#dff3e7;color:#17733e}.t-er{background:#fde3e3;color:#a32020}.t-am{background:#fff1cc;color:#8a6100}.t-az{background:#e1edf9;color:#0b4f8a}.t-cz{background:#eceff2;color:#4a5a6a}
