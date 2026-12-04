@@ -1,0 +1,16 @@
+{
+  "name": "FJK Gestão Piscicultura",
+  "short_name": "FJK Piscicultura",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b4f8a",
+  "theme_color": "#0b4f8a",
+  "icons": [
+    {"src": "venda-direta/icone-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "venda-direta/icone-512.png", "sizes": "512x512", "type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name": "Despesca operacional", "short_name": "Despesca", "url": "./?abrir=despesca", "icons": [{"src": "venda-direta/icone-192.png", "sizes": "192x192"}]}
+  ]
+}
