@@ -339,7 +339,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=(v,d=0)=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const rs=v=>v==null||isNaN(v)?'—':'R$ '+nf(v,2);
-const pc=v=>v==null||isNaN(v)?'—':nf(v*100,1)+'%';
+const pc=v=>v==null||isNaN(v)?'—':nf(v*100,2)+'%';/* 2 casas, como no MP (08/12) */
 const pn=s=>{if(typeof s==='number')return s;s=String(s||'').trim();if(!s)return null;s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isNaN(n)?null:n};
 const hoje=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const d10=v=>v?String(v).slice(0,10):'';
@@ -530,7 +530,7 @@ function despescadoLote(id){return all('lotevendidos').filter(v=>String(v.fk_lot
 function ind(l){
   /* Cultivo e FCA como no Meu Pescado: dias desde o recebimento; FCA = ração ÷ (biomassa atual − biomassa inicial) */
   const ini=d10(l.data_recebimento||l.data_povoamento_tanque);const dc=ini?dias(ini,hoje()):null;
-  const desp=despescadoLote(l._id);const ganho=(+l.biomassa||0)-(+l.biomassa_inicial||0);
+  const desp=despescadoLote(l._id);/* como no MP (08/12): biomassa e biomassa inicial arredondadas a 2 casas antes da divisão */const r2=v=>Math.round((+v||0)*100)/100;const ganho=r2(l.biomassa)-r2(l.biomassa_inicial);
   const fca=ganho>0?(+l.racao_fca||0)/ganho:null;const t=get('viveiros',l.fk_tanque);const area=t?+t['tamanho_m²']||0:0;
   const fat=(+l.biomassa||0)*(+l.preco_kg||0)*(1-(+l.imposto_pct||0)/100);
   return {dc,fca,ckg:l.biomassa>0?l.custo_total/l.biomassa:null,fat,res:fat-(+l.custo_total||0),dens:area?(l.populacao_atual||0)/area:null,desp,area};
@@ -2080,7 +2080,7 @@ async function desfazer(tipo,r){
   if(tipo==='lotevendidos'&&l){
     const un=+r.populacao||0;
     if(l.os_status==='Vendido'){l.os_status='Povoado';l.data_fim_cultivo=null;const t=get('viveiros',r.fk_tanque);if(t&&t.os_status!=='Ocupado'){t.os_status='Ocupado';t.fk_lote_atual=l._id;await salvar('viveiros',t)}}
-    l.populacao_atual=(+l.populacao_atual||0)+un;l.biomassa=(+l.biomassa||0)+(+r.biomassa||0);l.custo_total=(+l.custo_total||0)+(+r.custo_lote||0);l.racao_fca=(+l.racao_fca||0)+(+r.racao_fca||0);await salvar('lote',l);
+    l.populacao_atual=(+l.populacao_atual||0)+un;l.biomassa=(+l.biomassa||0)+(+r.biomassa||0);l.custo_total=(+l.custo_total||0)+(+r.custo_lote||0);l.racao_fca=(+l.racao_fca||0)+(+r.racao_fca||0);if(+r.bi_baixada>0)l.biomassa_inicial=(+l.biomassa_inicial||0)+(+r.bi_baixada);await salvar('lote',l);
     for(const id of r.fk_fluxo_caixa||[]){const fc=get('fluxocaixa',id);if(fc){if(['Pago','Recebido'].includes(fc.os_status))await moverConta(fc,-1);await excluir('fluxocaixa',id)}}
     const dp=all('despesca').find(x=>String(x.fk_lote_vendido)===String(r._id));if(dp)await excluir('despesca',dp._id);
   }
@@ -2979,16 +2979,17 @@ function lancarDespesca(loteId){
 }
 async function gravarDespesca(C){
   const l=C.l,pop=+l.populacao_atual||0,comp=C.un>=pop,esv=!comp&&C.resto==='esvaziar';
-  const p=comp?1:C.un/(pop||1),custo=(+l.custo_total||0)*p,rac=(+l.racao_fca||0)*p;
+  /* fração baixada como no MP (08/12): kg despescados ÷ (população antes × biometria da despesca) */
+  const bAnt=pop*(+C.bio||0)/1000;const p=comp?1:Math.min(1,bAnt>0?(+C.kg||0)/bAnt:C.un/(pop||1)),custo=(+l.custo_total||0)*p,rac=(+l.racao_fca||0)*p;
   const tipo=comp||esv?'Completo':'Parcial';
   const exc=Math.max(0,C.un-pop);
-  const lv=await salvar('lotevendidos',{data_despesca:C.data,populacao_excedente:exc||null,data_venda:null,fk_lote:l._id,fk_tanque:l.fk_tanque,nome_lote:l.nome_lote,os_tipo_despesca:tipo,biomassa:C.kg,populacao:C.un,biometria:C.bio,valor_venda:0,custo_lote:custo,racao_fca:rac,resultado:-custo,fk_comprador:null,observacoes:C.obs,os_fase:l.os_fase,os_tipo_produto:'Peixe',fk_responsavel:C.resp||null,pop_inicial:l.populacao_inicial,biomassa_inicial:l.biomassa_inicial});
+  const lv=await salvar('lotevendidos',{data_despesca:C.data,populacao_excedente:exc||null,data_venda:null,fk_lote:l._id,fk_tanque:l.fk_tanque,nome_lote:l.nome_lote,os_tipo_despesca:tipo,biomassa:C.kg,populacao:C.un,biometria:C.bio,valor_venda:0,custo_lote:custo,racao_fca:rac,bi_baixada:comp||esv?null:(+l.biomassa_inicial||0)*p,resultado:-custo,fk_comprador:null,observacoes:C.obs,os_fase:l.os_fase,os_tipo_produto:'Peixe',fk_responsavel:C.resp||null,pop_inicial:l.populacao_inicial,biomassa_inicial:l.biomassa_inicial});
   await salvar('despesca',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biomassa_despescada:C.kg,populacao_despescada:C.un,porcentagem:p,biometria:C.bio,os_tipo_despesca:tipo,os_base_despesca:C.modo==='un'?'População':'Biomassa',populacao_excedente:exc||null,obs_excedente:exc?'Peixe residual: despesca maior que a população registrada ('+pop+' un)':null,fk_lote_vendido:lv._id,fk_responsavel:C.resp||null,observacoes:C.obs,populacao_atual:pop,biomassa_atual:l.biomassa});
   if(comp||esv){
     if(esv){const resto=pop-C.un;await salvar('mortalidade',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,quantidade:resto,tipo_mortalidade:'Esvaziamento do tanque',observacao:'Restante após despesca de '+df(C.data),sobrev_antes:l.sobrev_estat??1,custo_perdido:(+l.custo_total||0)-custo})}
     Object.assign(l,{populacao_atual:0,biomassa:0,biometria:C.bio,custo_total:0,racao_fca:0,os_status:'Vendido',data_fim_cultivo:C.data});
     const t=get('viveiros',l.fk_tanque);if(t){t.os_status='Livre';t.fk_lote_atual=null;await salvar('viveiros',t)}}
-  else{l.populacao_atual=pop-C.un;l.biometria=C.bio;l.biomassa=l.populacao_atual*C.bio/1000;l.custo_total=(+l.custo_total||0)-custo;l.racao_fca=(+l.racao_fca||0)-rac;if(+l.populacao_inicial>0)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial)}
+  else{l.populacao_atual=pop-C.un;l.biometria=C.bio;l.biomassa=l.populacao_atual*C.bio/1000;l.custo_total=(+l.custo_total||0)-custo;l.racao_fca=(+l.racao_fca||0)-rac;l.biomassa_inicial=(+l.biomassa_inicial||0)*(1-p);/* MP também baixa a biomassa inicial na mesma fração */if(+l.populacao_inicial>0)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial)}
   await salvar('lote',l);aviso('Despesca lançada: '+nf(C.kg,2)+' kg ('+nf(C.un)+' un).');return lv}
 
 /* ---------- Faturamento do lote despescado (igual ao Meu Pescado) ---------- */
