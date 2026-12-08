@@ -1602,7 +1602,7 @@ const geoTanque=t=>Array.isArray(t.contorno)&&t.contorno.length>=3?t.contorno:MA
 function carregarMapLibre(){if(window.maplibregl)return Promise.resolve();if(carregarMapLibre.p)return carregarMapLibre.p;
  carregarMapLibre.p=new Promise((ok,er)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';document.head.appendChild(c);
   const s=document.createElement('script');s.src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';s.onload=()=>ok();s.onerror=()=>{carregarMapLibre.p=null;er(new Error('Não foi possível carregar a vista 3D (sem internet?).'))};document.head.appendChild(s)});return carregarMapLibre.p}
-const ORTO=[{"u":"orto_fazenda_00.webp","b":[[-5.5192932,-48.5762],[-5.496,-48.55285]]},{"u":"orto_fazenda_01.webp","b":[[-5.5192932,-48.55285],[-5.496,-48.5295]]},{"u":"orto_fazenda_10.webp","b":[[-5.5426,-48.5762],[-5.5192932,-48.55285]]},{"u":"orto_fazenda_11.webp","b":[[-5.5426,-48.55285],[-5.5192932,-48.5295]]},{"u":"orto_tanques_00.webp","b":[[-5.5282487,-48.5535],[-5.5225,-48.54725]]},{"u":"orto_tanques_01.webp","b":[[-5.5282487,-48.54725],[-5.5225,-48.541]]},{"u":"orto_tanques_10.webp","b":[[-5.534,-48.5535],[-5.5282487,-48.54725]]},{"u":"orto_tanques_11.webp","b":[[-5.534,-48.54725],[-5.5282487,-48.541]]}];let MAPA_FUNDO=ls.get('gp_mapa_fundo','drone');
+const ORTO=[{"u":"orto_fazenda_00.webp","b":[[-5.5192932,-48.5762],[-5.496,-48.55285]]},{"u":"orto_fazenda_01.webp","b":[[-5.5192932,-48.55285],[-5.496,-48.5295]]},{"u":"orto_fazenda_10.webp","b":[[-5.5426,-48.5762],[-5.5192932,-48.55285]]},{"u":"orto_fazenda_11.webp","b":[[-5.5426,-48.55285],[-5.5192932,-48.5295]]},{"u":"orto_tanques_00.webp","b":[[-5.5282487,-48.5535],[-5.5225,-48.54725]]},{"u":"orto_tanques_01.webp","b":[[-5.5282487,-48.54725],[-5.5225,-48.541]]},{"u":"orto_tanques_10.webp","b":[[-5.534,-48.5535],[-5.5282487,-48.54725]]},{"u":"orto_tanques_11.webp","b":[[-5.534,-48.54725],[-5.5282487,-48.541]]}];let MAPA_FUNDO=ls.get('gp_mapa_fundo2',null)||'google';/* 08/12: Google Satélite passa a ser a imagem padrão */
 const chaveGoogle=()=>((get('config','geral')||{}).google_maps_key||CFG.GOOGLE_MAPS_KEY||'').trim();
 async function sessaoGoogle(){const k=chaveGoogle();if(!k)return null;const c=ls.get('gp_gsess',null);
   if(c&&c.k===k&&c.exp>Date.now()/1000+3600)return c;
@@ -1612,6 +1612,18 @@ async function sessaoGoogle(){const k=chaveGoogle();if(!k)return null;const c=ls
 const urlGoogle=g=>'https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session='+g.s+'&key='+encodeURIComponent(g.k);
 function pedirChaveGoogle(depois){const j=janela('Chave do Google Maps','<div class="msg">Para usar o <b>Google Satélite</b>, cole aqui a chave de API do Google Maps Platform (com a <b>Map Tiles API</b> ativada). Ela fica salva nas configurações da fazenda e vale para todos os aparelhos.<br><br><small>Recomendado: no Google Cloud, restrinja a chave ao site <b>phillipelamare.github.io/*</b> e à Map Tiles API, e defina uma cota diária.</small></div><div class="form"><div class="f s12"><label>Chave de API</label><input id="gk" autocomplete="off" spellcheck="false" placeholder="AIza..."></div></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:async f=>{const v=j.el.querySelector('#gk').value.trim();if(!/^AIza[\w-]{20,}$/.test(v))return aviso('Chave inválida: ela começa com "AIza".',true);
   const c=get('config','geral')||{_id:'geral'};c.google_maps_key=v;ls.set('gp_gsess',null);try{await salvar('config',c);await sessaoGoogle();f();aviso('Chave do Google salva.');depois&&depois()}catch(e){aviso(e.message,true)}}}]})}
+/* ---------- localização do aparelho (GPS) — 08/12 ----------
+   Funciona sem internet (o GPS do celular não depende de sinal). Guarda a última posição para carimbar os lançamentos. */
+const GEO={ult:null,id:null,ouv:new Set(),erro:'',
+  ligar(){if(this.id!=null||!navigator.geolocation)return;try{this.id=navigator.geolocation.watchPosition(p=>{this.erro='';this.ult={lat:+p.coords.latitude.toFixed(7),lon:+p.coords.longitude.toFixed(7),prec:Math.round(p.coords.accuracy),em:new Date(p.timestamp||Date.now()).toISOString()};this.ouv.forEach(f=>{try{f(this.ult)}catch(e){}})},
+    e=>{this.erro=e.code===1?'negado':e.code===2?'indisponível':'tempo esgotado';this.ouv.forEach(f=>{try{f(null,this.erro)}catch(x){}})},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}catch(e){this.erro='indisponível'}},
+  desligarSeOcioso(){if(!this.ouv.size&&this.id!=null&&!this.manter){navigator.geolocation.clearWatch(this.id);this.id=null}},
+  /* carimbo para um lançamento: a posição mais recente (até 2 min); sem ela, registra o motivo */
+  carimbo(){const u=this.ult;if(u&&Date.now()-Date.parse(u.em)<120000)return Object.assign({},u);return {erro:this.erro||(navigator.geolocation?'sem sinal de GPS':'aparelho sem GPS'),em:new Date().toISOString()}},
+  /* quando ainda não havia posição, completa o carimbo assim que o GPS responder (até 60 s) */
+  completar(obj,campo,depois){if(obj[campo]&&obj[campo].lat!=null)return;const ini=Date.now();const f=u=>{if(!u)return;this.ouv.delete(f);if(Date.now()-ini>60000)return;obj[campo]=Object.assign({},u,{atrasado:1});depois&&depois()};this.ouv.add(f);setTimeout(()=>this.ouv.delete(f),61000)}};
+const linkMapa=g=>g&&g.lat!=null?'https://www.google.com/maps?q='+g.lat+','+g.lon:null;
+const geoTxt=g=>!g?'—':g.lat!=null?'<a href="'+linkMapa(g)+'" target="_blank" rel="noopener" title="'+g.lat+', '+g.lon+' · precisão ±'+g.prec+' m">📍 ±'+g.prec+' m</a>':'<span title="'+esc(g.erro||'')+'" style="color:#a32020">sem GPS</span>';
 const ESRI_TILES='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 function mapaSatelite(box){
   if(!MAPA_CRIT.some(c=>c.k===MAPA_COR))MAPA_COR='sit';
@@ -1622,7 +1634,7 @@ function mapaSatelite(box){
    '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>IMAGEM</small><select id="mf"><option value="drone">Drone (09/10/2025)</option><option value="google">Google Satélite</option><option value="sat">Satélite Esri (2018)</option></select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
    '<div class="mp-lat"><div class="mp-kpi" id="mk"></div><input id="mbu" placeholder="Buscar tanque ou lote"><div class="mp-lst" id="ml"></div><button class="mp-bt" id="mvi">Usar esta vista como inicial</button></div>'+
    '<div class="mp-leg" id="mleg"></div><div class="mp-det" id="mdet" hidden></div><div class="mp-ed" id="med" hidden></div>'+
-   '<div class="mp-bts"><button class="mp-bt" id="mfz">Ver fazenda inteira</button><button class="mp-bt" id="m3d">Vista 3D</button></div></div>';
+   '<div class="mp-bts"><button class="mp-bt" id="mloc">📍 Onde estou</button><button class="mp-bt" id="mfz">Ver fazenda inteira</button><button class="mp-bt" id="m3d">Vista 3D</button></div></div>';
   const sel=box.querySelector('#mc'),sle=box.querySelector('#me');sel.value=MAPA_COR;sle.value=MAPA_ETQ;
   const m=L.map(box.querySelector('#sat'),{zoomControl:false,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5,doubleClickZoom:false});
   L.control.zoom({position:'bottomright'}).addTo(m);m.on('click focus',()=>m.scrollWheelZoom.enable());m.getContainer().addEventListener('mouseleave',()=>m.scrollWheelZoom.disable());
@@ -1636,7 +1648,7 @@ function mapaSatelite(box){
   m.on('moveend',()=>{clearTimeout(m._ga);m._ga=setTimeout(atribGoogle,600)});
   async function fundo(){
     if(MAPA_FUNDO==='google'){
-      if(!chaveGoogle()){MAPA_FUNDO=ls.get('gp_mapa_fundo','drone')==='google'?'drone':ls.get('gp_mapa_fundo','drone');selF.value=MAPA_FUNDO;pedirChaveGoogle(()=>{MAPA_FUNDO='google';selF.value='google';ls.set('gp_mapa_fundo','google');fundo()});}
+      if(!chaveGoogle()){MAPA_FUNDO='drone';selF.value='drone';if(!fundo.pediu){fundo.pediu=1;pedirChaveGoogle(()=>{MAPA_FUNDO='google';selF.value='google';ls.set('gp_mapa_fundo2','google');fundo()})}}
       else{try{gSes=await sessaoGoogle()}catch(e){aviso(e.message,true);MAPA_FUNDO='drone';selF.value='drone';ls.set('gp_mapa_fundo','drone')}}}
     orto.remove();if(gLay){gLay.remove();gLay=null}if(m._gAt){m.attributionControl.removeAttribution(m._gAt);m._gAt=null}
     if(MAPA_FUNDO==='drone')orto.addTo(m);
@@ -1645,7 +1657,7 @@ function mapaSatelite(box){
       if(MAPA_FUNDO==='google'&&gSes){if(!m3.getSource('goog')){m3.addSource('goog',{type:'raster',tiles:[urlGoogle(gSes)],tileSize:256,maxzoom:20,attribution:'Google'});m3.addLayer({id:'goog',type:'raster',source:'goog'},'tq-ext')}m3.setLayoutProperty('goog','visibility','visible')}
       else if(m3.getLayer('goog'))m3.setLayoutProperty('goog','visibility','none')}
   }
-  selF.onchange=()=>{MAPA_FUNDO=selF.value;if(MAPA_FUNDO!=='google'||chaveGoogle())ls.set('gp_mapa_fundo',MAPA_FUNDO);fundo()};
+  selF.onchange=()=>{MAPA_FUNDO=selF.value;if(MAPA_FUNDO!=='google'||chaveGoogle())ls.set('gp_mapa_fundo2',MAPA_FUNDO);fundo()};
   const T=all('viveiros').filter(t=>t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque));
   const camada=L.layerGroup().addTo(m);
   const st={sel:null,faixa:null,sitOff:new Set(),busca:'',v3:false,ed:null};let m3=null,marc3=[];
@@ -1774,6 +1786,17 @@ function mapaSatelite(box){
   box.querySelector('#m3d').onclick=()=>{if(st.ed){aviso('Termine ou cancele a edição do desenho antes de mudar a vista.',1);return}st.v3?fechar3d():abrir3d()};
   box.querySelector('#mvi').onclick=()=>{const c=st.v3&&m3?m3.getCenter():m.getCenter();const z=st.v3&&m3?m3.getZoom()+0.6:m.getZoom();ls.set('gp_mapa_vista',{lat:c.lat,lng:c.lng,z});aviso('Vista atual salva como inicial neste aparelho.')};
   const vi=ls.get('gp_mapa_vista',null);if(vi&&vi.lat)m.setView([vi.lat,vi.lng],vi.z);else fazenda();
+  /* localização em tempo real (ponto azul + círculo de precisão), 08/12 */
+  {let pto=null,circ=null,seguir=false,m3p=null;const bl=box.querySelector('#mloc');
+   const ouv=(u,er)=>{if(!document.body.contains(box)){GEO.ouv.delete(ouv);GEO.desligarSeOcioso();return}
+     if(!u){bl.textContent='📍 GPS '+er;return}bl.textContent=seguir?'📍 Seguindo (±'+u.prec+' m)':'📍 Onde estou (±'+u.prec+' m)';
+     const ll=[u.lat,u.lon];if(!pto){circ=L.circle(ll,{radius:u.prec,color:'#1a73e8',weight:1,fillColor:'#1a73e8',fillOpacity:.15,interactive:false}).addTo(m);pto=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(m).bindTooltip('Você está aqui',{direction:'top'})}
+     else{pto.setLatLng(ll);circ.setLatLng(ll).setRadius(u.prec)}
+     if(m3){try{if(!m3p&&window.maplibregl){const d=document.createElement('div');d.style.cssText='width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)';m3p=new maplibregl.Marker({element:d}).setLngLat([u.lon,u.lat]).addTo(m3)}else if(m3p)m3p.setLngLat([u.lon,u.lat])}catch(e){}}
+     if(seguir){if(st.v3&&m3)m3.easeTo({center:[u.lon,u.lat],duration:500});else m.panTo(ll)}};
+   GEO.ouv.add(ouv);GEO.ligar();if(GEO.ult)ouv(GEO.ult);
+   bl.onclick=()=>{if(!navigator.geolocation)return aviso('Este aparelho não informa a localização.',true);if(GEO.erro==='negado')return aviso('A localização está bloqueada para este site. Libere em Configurações do navegador › Permissões do site › Localização.',true);
+     seguir=!seguir;const u=GEO.ult;if(u){if(st.v3&&m3)m3.easeTo({center:[u.lon,u.lat],zoom:Math.max(m3.getZoom(),17),duration:700});else m.setView([u.lat,u.lon],Math.max(m.getZoom(),18))}else aviso('Procurando o sinal do GPS…');ouv(GEO.ult)}}
   fundo();desenhar();setTimeout(()=>{m.invalidateSize();declutter()},200);
 }
 function mapaAereo(box){
@@ -3856,7 +3879,7 @@ function cssDop(){if($('#cssDop'))return;const s=document.createElement('style')
   '.dop-c:hover{border-color:#0f6788}.dop-c b.n{font-size:20px;color:#0b3a5a}.dop-c .l{display:flex;justify-content:space-between;font-size:13px;color:#556;margin-top:3px}.dop-c.ab{border-color:#e6a23c;background:#fffaf0}';
   document.head.appendChild(s)}
 /* editor de um tanque (engenheiro e aprovação) */
-function dopEditor(box,r,modo,aoMudar){cssDop();const RK='gp_dop_rasc:'+r._id,rs=ls.get(RK,null);const st={ed:rs&&rs.ed&&(r.bags||[]).some(b=>b.id===rs.ed)?rs.ed:null};box.setAttribute('data-nore','1');box.setAttribute('data-norasc','1');
+function dopEditor(box,r,modo,aoMudar){cssDop();GEO.ligar();{const vig=()=>{if(!document.body.contains(box)){GEO.ouv.delete(vig);GEO.desligarSeOcioso()}};GEO.ouv.add(vig);setTimeout(function chk(){if(document.body.contains(box))setTimeout(chk,5000);else{GEO.ouv.delete(vig);GEO.desligarSeOcioso()}},5000)}const RK='gp_dop_rasc:'+r._id,rs=ls.get(RK,null);const st={ed:rs&&rs.ed&&(r.bags||[]).some(b=>b.id===rs.ed)?rs.ed:null};box.setAttribute('data-nore','1');box.setAttribute('data-norasc','1');
   let tSalva=null;const salvaDepois=()=>{clearTimeout(tSalva);marca('Salvando…');tSalva=setTimeout(()=>{tSalva=null;salva()},700)};
   const hms=()=>new Date().toLocaleTimeString('pt-BR');
   let ultMarca='';const marca=t=>{ultMarca=t;const m=box.querySelector('#dosx');if(m)m.textContent=t};
@@ -3879,8 +3902,8 @@ function dopEditor(box,r,modo,aoMudar){cssDop();const RK='gp_dop_rasc:'+r._id,rs
       '<div class="f s4"><label>'+(r.liquido?'Peso LÍQUIDO':'Peso BRUTO')+' do bag (kg)*</label><input id="dopb" class="dop-big" inputmode="decimal" value="'+(eb?nf(eb.bruto,3):'')+'"></div></div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(eb?'<button class="btn ok dop-bt" id="dosv">✔ Salvar bag</button><button class="btn sec dop-bt" id="docx">Cancelar</button>':'<button class="btn ok dop-bt" id="dola">➕ Lançar bag (Enter)</button>')+'</div></div>';
     h+='<div class="dop-tot">'+k('Bags',nf(t.n))+k('Peixes',t.sem&&t.pe?'≈ '+nf(t.est):nf(t.pe),t.sem&&t.pe?t.sem+' bag(s) sem contagem (estimado pela média)':'')+k('Peso bruto',nf(t.br,3)+' kg')+k('Tara',nf(t.ta,3)+' kg')+k('Peso líquido',nf(t.li,3)+' kg','','li')+k('Peso médio',t.med?nf(t.med*1000,1)+' g':'—',t.med?nf(t.med,3)+' kg por peixe':'informe os peixes nos bags')+'</div>';
-    h+='<div class="tw" style="max-height:44vh;margin-bottom:10px">'+(t.n?'<table class="t"><thead><tr><th>Bag</th><th>Hora</th><th class="n">Peixes</th><th class="n">Bruto (kg)</th><th class="n">Tara (kg)</th><th class="n">Líquido (kg)</th><th class="n">Média (g)</th>'+(B?'':'<th>Ações</th>')+'</tr></thead><tbody>'+
-      r.bags.map((b,i)=>({b,i})).reverse().map(({b,i})=>{const lq=Math.max(0,b.bruto-b.tara);return '<tr'+(st.ed===b.id?' style="outline:2px solid #e67e22"':'')+'><td>'+(i+1)+'</td><td>'+esc(b.hora||'')+'</td><td class="n">'+(b.peixes?nf(b.peixes):'—')+'</td><td class="n">'+nf(b.bruto,3)+'</td><td class="n">'+nf(b.tara,3)+'</td><td class="n"><b>'+nf(lq,3)+'</b></td><td class="n">'+(b.peixes?nf(lq/b.peixes*1000,1):'—')+'</td>'+(B?'':'<td style="white-space:nowrap"><button class="btn pq sec" data-be="'+b.id+'" title="Editar bag">✏️</button> <button class="btn pq er" data-bx="'+b.id+'" title="Excluir bag">🗑</button></td>')+'</tr>'}).join('')+'</tbody></table>':'<div class="vazio">Nenhum bag lançado.</div>')+'</div>';
+    h+='<div class="tw" style="max-height:44vh;margin-bottom:10px">'+(t.n?'<table class="t"><thead><tr><th>Bag</th><th>Hora</th><th class="n">Peixes</th><th class="n">Bruto (kg)</th><th class="n">Tara (kg)</th><th class="n">Líquido (kg)</th><th class="n">Média (g)</th><th>Local</th>'+(B?'':'<th>Ações</th>')+'</tr></thead><tbody>'+
+      r.bags.map((b,i)=>({b,i})).reverse().map(({b,i})=>{const lq=Math.max(0,b.bruto-b.tara);return '<tr'+(st.ed===b.id?' style="outline:2px solid #e67e22"':'')+'><td>'+(i+1)+'</td><td>'+esc(b.hora||'')+'</td><td class="n">'+(b.peixes?nf(b.peixes):'—')+'</td><td class="n">'+nf(b.bruto,3)+'</td><td class="n">'+nf(b.tara,3)+'</td><td class="n"><b>'+nf(lq,3)+'</b></td><td class="n">'+(b.peixes?nf(lq/b.peixes*1000,1):'—')+'</td><td>'+geoTxt(b.geo)+'</td>'+(B?'':'<td style="white-space:nowrap"><button class="btn pq sec" data-be="'+b.id+'" title="Editar bag">✏️</button> <button class="btn pq er" data-bx="'+b.id+'" title="Excluir bag">🗑</button></td>')+'</tr>'}).join('')+'</tbody></table>':'<div class="vazio">Nenhum bag lançado.</div>')+'</div>';
     h+='<div class="f"><label>Observações</label><textarea id="doob"'+dis+'>'+esc(r.obs||'')+'</textarea></div><div id="doac" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>';
     box.innerHTML=h;const g=s=>box.querySelector(s),ac=g('#doac');if(ultMarca)g('#dosx').textContent=ultMarca;
     const bt=(t,c,fn)=>{const b=document.createElement('button');b.className='btn dop-bt '+c;b.textContent=t;b.onclick=fn;ac.appendChild(b)};
@@ -3899,7 +3922,8 @@ function dopEditor(box,r,modo,aoMudar){cssDop();const RK='gp_dop_rasc:'+r._id,rs
     if(g('#dota')){g('#dota').oninput=e=>{if(!eb){r.tara=num(e.target.value);salvaDepois()}};g('#dota').onchange=e=>{if(!eb){r.tara=num(e.target.value);salva()}}}
     const lancar=()=>{const br=num(g('#dopb').value),ta=r.liquido?0:num(g('#dota')?g('#dota').value:0),pe=Math.round(num(g('#dope').value))||0;
       if(!(br>0))return aviso('Informe o peso do bag.',true);if(ta>=br)return aviso('A tara não pode ser igual ou maior que o peso do bag.',true);if(pe<0)return aviso('Quantidade de peixes inválida.',true);
-      if(eb){Object.assign(eb,{bruto:br,tara:ta,peixes:pe});st.ed=null}else{if(!r.liquido)r.tara=ta;r.bags.push({id:uid(),bruto:br,tara:ta,peixes:pe,hora:hora()})}
+      if(eb){Object.assign(eb,{bruto:br,tara:ta,peixes:pe,editado_geo:GEO.carimbo()});st.ed=null}else{if(!r.liquido)r.tara=ta;const nb={id:uid(),bruto:br,tara:ta,peixes:pe,hora:hora(),geo:GEO.carimbo()};r.bags.push(nb);GEO.completar(nb,'geo',()=>{if(!r.geo_abertura||r.geo_abertura.lat==null)r.geo_abertura=nb.geo;salva();if(document.body.contains(box)&&!st.ed)pinta()})}
+      if(!r.geo_abertura&&r.bags[0])r.geo_abertura=r.bags[0].geo;
       if(r.status==='dev'||r.status==='final'){/* mantém a situação; só muda ao finalizar/transmitir */}
       rascLimpa();salva();pinta();marcaSalvo();const p=g('#dopb');p&&p.focus()};
     if(g('#dola'))g('#dola').onclick=lancar;if(g('#dosv'))g('#dosv').onclick=lancar;if(g('#docx'))g('#docx').onclick=()=>{st.ed=null;rascLimpa();pinta()};
@@ -3907,7 +3931,7 @@ function dopEditor(box,r,modo,aoMudar){cssDop();const RK='gp_dop_rasc:'+r._id,rs
     box.querySelectorAll('[data-be]').forEach(b=>b.onclick=()=>{st.ed=b.dataset.be;rascLimpa();pinta();const p=g('#dopb');p&&p.focus()});
     box.querySelectorAll('[data-bx]').forEach(b=>b.onclick=()=>{const i=r.bags.findIndex(x=>x.id===b.dataset.bx);confirmar('Excluir o bag nº '+(i+1)+' ('+nf(r.bags[i].bruto,3)+' kg)?',()=>{r.bags.splice(i,1);if(st.ed===b.dataset.bx)st.ed=null;salva();pinta()})})};
   const finalizar=()=>{if(!r.bags.length)return aviso('Lance pelo menos um bag antes de finalizar o tanque.',true);const pv=dopPrevia(r);
-    const ir=()=>{r.status='final';r.finalizado_em=new Date().toISOString();salva();aviso('Tanque '+pv.tanque+' finalizado.');aoMudar&&aoMudar('voltar')};
+    const ir=()=>{r.status='final';r.finalizado_em=new Date().toISOString();r.geo_final=GEO.carimbo();salva();aviso('Tanque '+pv.tanque+' finalizado.');aoMudar&&aoMudar('voltar')};
     if(!dopTot(r).pe)return confirmar('Nenhum bag tem a quantidade de peixes. Sem ela não é possível calcular a população despescada nem o peso médio. Finalizar mesmo assim?',ir,{sim:'Finalizar',cls:'ok'});if(pv.popAt&&pv.pop>pv.popAt)return confirmar('A quantidade de peixes ('+nf(pv.pop)+') é maior que a população atual do lote ('+nf(pv.popAt)+'). Finalizar mesmo assim?',ir,{sim:'Finalizar',cls:'ok'});ir()};
   const excl=()=>confirmar('Excluir o tanque '+esc(dopNomeT(r))+' desta despesca e todos os bags lançados?',()=>{rascLimpa();DOP.apaga(r._id);aoMudar&&aoMudar('excluida')});
   const devolver=()=>{const j=janela('Devolver para correção','<div class="f"><label>Motivo / o que corrigir</label><textarea id="dmv"></textarea></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Devolver',c:'ok',fn:f=>{r.status='dev';r.motivo=j.el.querySelector('#dmv').value.trim()||'Conferir os lançamentos.';salva();f();pinta()}}]})};
