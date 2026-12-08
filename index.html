@@ -321,14 +321,14 @@ label.chk{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--i
 <div id="aviso"></div>
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="void 0"></script>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="void 0"></script>
 <script src="config.js"></script>
 <script src="dados_simulacao.js" onerror="void 0"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" onerror="void 0"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" onerror="void 0"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" onerror="void 0"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" onerror="void 0"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" onerror="void 0"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" onerror="void 0"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" onerror="void 0"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" onerror="void 0"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" onerror="void 0"></script>
 <script>
 {
 'use strict';
@@ -456,25 +456,46 @@ async function carregar(){
   DB.fila.forEach(f=>{if(DB.m[f.tipo])DB.m[f.tipo].set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido}))});
   if(!window.supabase){status(false);return}
   DB.sb=DB.sb||window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
+  /* abertura rápida (08/12): com cópia no aparelho, o sistema abre na hora com ela e atualiza do banco em segundo plano */
+  if(cache&&!DB.carregado){atualizarDoBanco(true);return}
+  await atualizarDoBanco(false);
+}
+async function atualizarDoBanco(fundo){
+  if(atualizarDoBanco.ocup)return atualizarDoBanco.ocup;
+  const run=(async()=>{
   try{
+    if(fundo){const p=$('#pill');if(p){p.className='pill';p.textContent='Atualizando…'}}
     const desde=somaDias(hoje(),-120);
-    for(const t of TIPOS){
-      let de=0;const pg=1000;const novo=new Map();
+    const baixa=async t=>{let de=0;const pg=1000;const novo=new Map();
       while(true){let q=DB.sb.from('registros').select('id,dados,excluido').eq('tipo',t).eq('excluido',false).range(de,de+pg-1);
         if(PESADOS.includes(t))q=q.gte('dados->>data',desde);
         const{data,error}=await q;if(error)throw error;
         data.forEach(r=>novo.set(r.id,Object.assign(r.dados,{_id:r.id})));
         if(data.length<pg)break;de+=pg}
+      return novo};
+    /* busca os tipos em paralelo (8 de cada vez), em vez de um por um */
+    const res={},fila=TIPOS.slice();await Promise.all(Array.from({length:8},async()=>{while(fila.length){const t=fila.shift();res[t]=await baixa(t)}}));
+    for(const t of TIPOS){const novo=res[t];
       /* a base manda: o que foi excluído (aqui ou em outro aparelho) não volta do cache do aparelho; só se mantêm as alterações locais ainda não enviadas */
       DB.fila.filter(f=>f.tipo===t).forEach(f=>novo.set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido})));
+      /* históricos antigos já buscados nesta sessão (nutrição/estoque) continuam disponíveis */
+      if(PESADOS.includes(t))DB.m[t].forEach((o,id)=>{if(!novo.has(id)&&!o.excluido&&d10(o.data)<desde)novo.set(id,o)});
       DB.m[t]=novo;
     }
     await guardarCache();
     DB.carregado=true;status(true);marcarAtualizado();enviarFila();
-    DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
-      if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe();
+    if(!atualizarDoBanco.canal){atualizarDoBanco.canal=1;DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
+      if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe()}
+    if(fundo)reabrirComDados();
   }catch(e){status(false);aviso(navigator.onLine?'Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.':'Sem internet: trabalhando com os dados salvos no aparelho. Os lançamentos serão enviados quando a conexão voltar.',!navigator.onLine?false:true)}
+  })();
+  atualizarDoBanco.ocup=run;try{await run}finally{atualizarDoBanco.ocup=null}
 }
+/* depois da atualização em segundo plano, redesenha a tela atual sem atrapalhar quem está digitando ou com janela aberta */
+function reabrirComDados(){const ocupado=()=>document.querySelector('.fundo')||document.querySelector('[data-nore]')||(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+  if(typeof NAV==='undefined'||!NAV.re)return;if(!ocupado()){NAV.re();return}
+  const tenta=()=>{if(ocupado())return;document.removeEventListener('focusout',tg);document.removeEventListener('click',tg);NAV.re()};const tg=()=>setTimeout(tenta,300);
+  document.addEventListener('focusout',tg);document.addEventListener('click',tg)}
 async function buscarHistorico(t,campo,valor,desde,ate){
   /* nutrição e estoque antigos ficam no banco e são buscados quando pedidos */
   if(SIM||!DB.sb)return all(t).filter(r=>(!campo||String(r[campo])===String(valor))&&(!desde||d10(r.data)>=desde)&&(!ate||d10(r.data)<=ate));
