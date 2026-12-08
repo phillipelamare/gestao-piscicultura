@@ -1150,7 +1150,7 @@ function tabela(el,cfg){
       setCaixa(caixas[fd.k],est.f[fd.k],ops);SELS.get(caixas[fd.k]).ph=fd.t;pintarCaixa(caixas[fd.k])});
     let L=filtrar(B);
     if(est.ord!=null){const c=cfg.colunas[est.ord];L=L.slice().sort((a,b)=>{const x=c.f(a),y=c.f(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt',{numeric:true}))*est.dir})}
-    cfg.atual=L;
+    cfg.atual=L;if(cfg.aoFiltrar)cfg.aoFiltrar(L);
     el.querySelector('#tx').innerHTML=cfg.extras?cfg.extras(L):'';
     const tb=el.querySelector('#tb');
     if(!L.length){tb.innerHTML='<div class="tw"><div class="vazio">Nenhum registro encontrado.</div></div>';return}
@@ -1351,6 +1351,8 @@ function telaPainel(el){
 }
 /* indicadores do painel: todos os povoados ou só os tanques marcados na lista */
 const SELP=new Set();
+/* tanques que passam nos filtros/busca da lista do painel (08/12, como no MP: os cards do topo acompanham os filtros) */
+let PAI_FILT=null;
 /* cards do topo configuráveis (Configurar cards, como no MP) */
 const CARDS_PADRAO=['Tanques povoados','Custo em cultivo total','Faturamento esperado total','Resultado esperado total','Biomassa total','População total','Ração total','FCA médio em cultivo'];
 function cardsDef(P){const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);const bio=s('biomassa'),pop=s('populacao_atual'),rac=s('racao_fca'),cus=s('custo_total'),bioIni=s('biomassa_inicial');
@@ -1372,9 +1374,10 @@ function configurarCards(){const nomes=cardsDef([]).map(x=>x[0]);let C=cardsSel(
     j.el.querySelectorAll('[data-cc]').forEach(x=>x.onchange=()=>{const n=x.dataset.cc;if(x.checked){if(!C.includes(n))C.push(n)}else C=C.filter(y=>y!==n);pinta()});
     const mv=(i,d)=>{const O=ordem();const k=i+d;if(k<0||k>=O.length)return;[O[i],O[k]]=[O[k],O[i]];C=O.filter(n=>C.includes(n));pinta()};
     j.el.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>mv(+b.dataset.cu,-1));j.el.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>mv(+b.dataset.cd,1))};pinta()}
-function pintarKpis(){{const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(SELP.size?SELP.size+' selecionado'+(SELP.size>1?'s':'')+' · ':'')+new Set(povoados().map(l=>String(l.fk_tanque))).size+' tanques'}
+function pintarKpis(){const base=PAI_FILT&&PAINEL.modo==='pov'&&PAINEL.vis==='lista'&&document.querySelector('#lc')?PAI_FILT:povoados();
+  {const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(SELP.size?SELP.size+' selecionado'+(SELP.size>1?'s':'')+' · ':'')+new Set(base.map(l=>String(l.fk_tanque))).size+' tanques'}
   const box=document.getElementById('kp');if(!box)return;
-  const todos=povoados();const P=SELP.size?todos.filter(l=>SELP.has(String(l._id))):todos;
+  const todos=base;const P=SELP.size?todos.filter(l=>SELP.has(String(l._id))):todos;
   const D=Object.fromEntries(cardsDef(P).map(k=>[k[0],k]));const min=!!ls.get('gp_cards_min',false);
   box.innerHTML=(SELP.size?'<div class="selinfo">Indicadores de <b>'+SELP.size+'</b> tanque(s) selecionado(s) · <a href="#" id="limpsel">mostrar todos</a></div>':'')+(min?'':'<div class="kpis mp">'+cardsSel().filter(n=>D[n]).map(n=>{const k=D[n];
     return '<div class="kpi'+(k[3]?' neg':'')+'"'+(n==='Biomassa total'?' data-kp="bio" style="cursor:pointer" title="Biomassa por biometria"':n==='Ração total'?' data-kp="rac" style="cursor:pointer" title="Ração por tanque"':'')+'><i>'+k[1]+'</i><div><small>'+(k[4]||n)+(n==='Biomassa total'||n==='Ração total'?' <span style="font-size:11px">↗</span>':'')+'</small><b>'+k[2]+'</b></div></div>'}).join('')+'</div>')+
@@ -1499,7 +1502,7 @@ function povoarEmPreparacao(){const T=all('viveiros').filter(t=>!t.excluido&&t.o
   const j=janela('Povoar tanque em preparação','<p>Escolha o tanque em preparação que será povoado:</p><div class="stq-g">'+T.map(t=>'<button type="button" data-pt="'+esc(t._id)+'">'+esc(t.nome_tanque)+'</button>').join('')+'</div>',{peq:1});
   j.el.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{const t=get('viveiros',b.dataset.pt);j.fechar();novoLote({tanque:t._id,nome:t.nome_lote_preparo})})}
 let PAINEL_FILTROS=false;
-function lotesPainel(box){
+function lotesPainel(box){PAI_FILT=null;
   const lista=PAINEL.vis==='lista';
   box.innerHTML='<div class="barraP" style="flex-wrap:wrap;gap:6px"><div class="esq" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button class="btn" id="nl">＋ Novo lote ▾</button><button class="btn sec" id="pt">🔧 Preparar tanque</button>'+(lista&&PAINEL.modo!=='prep'?'<button class="btn sec" id="asm">📊 Ajustar sobrevivência</button><button class="btn sec" id="prb" title="Relatório de biometria">⚖️</button><button class="btn sec" id="ppd" title="Relatório de lotes (PDF)">PDF</button><button class="btn sec" id="pxl" title="Relatório de lotes (Excel)">XLS</button>':'')+'</div>'+
     (lista?'<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec" id="acp">📊 Análise comparativa</button>'+(PAINEL.modo!=='prep'?'<button class="btn sec'+(PAINEL_FILTROS?' ok':'')+'" id="pfl">⛛ Filtros '+(PAINEL_FILTROS?'▴':'▾')+'</button><button class="btn sec" id="pco">▥ Colunas</button>':'')+'</div>':'<div class="leg"><span class="lg ok"></span>Ocupado <span class="lg am"></span>Em preparação <span class="lg cz"></span>Livre</div>')+'</div><div id="lc"></div>';
@@ -1526,6 +1529,7 @@ function lotesPainel(box){
    filtros:[{k:'lo',t:'Lote',f:l=>PAI_NOME(l)},{k:'lpt',t:'Lote por tanque',f:l=>l.nome_lote},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},{k:'li',t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque))},{k:'fa',t:'Fase',f:l=>l.os_fase||''},{k:'ti',t:'Tipo dos tanques',f:l=>(get('viveiros',l.fk_tanque)||{}).os_tipo_tanque||''}],
    colunas:[acoesCol,{t:'Tanque',f:l=>nomeT(l.fk_tanque)},...cols],
    extras:L=>'<label class="chk" style="margin:0 0 8px"><input type="checkbox" id="slall"'+(L.length&&L.every(l=>SELP.has(String(l._id)))?' checked':'')+'> Selecionar todos os tanques</label>',
+   aoFiltrar:L=>{PAI_FILT=L.slice();pintarKpis()},
    ord:1,dir:1,onLinha:l=>fichaLote(l),posPintar:tb=>{
      tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoes(get('lote',b.dataset.id),b)});
      tb.querySelectorAll('.slp').forEach(c=>{c.onclick=e=>e.stopPropagation();c.onchange=()=>{c.checked?SELP.add(c.dataset.id):SELP.delete(c.dataset.id);pintarKpis();const a=lc.querySelector('#slall');if(a)a.checked=[...lc.querySelectorAll('.slp')].every(x=>x.checked)}});
