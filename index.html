@@ -1367,13 +1367,27 @@ function cardsDef(P){const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);const bio=s('bio
    ['Dias de cultivo (média)','📅',nf(media(l=>ind(l).dc),0)+' dias'],['Sem biometria há mais de 15 dias','⚠️',nf(P.filter(l=>{const u=pesagensL(l).slice(-1)[0];return !u||d10(u.data)<h15}).length)+' tanques'],
    ['Sem lançar mortalidade há mais de 7 dias','⚠️',nf(P.filter(l=>{const u=mortsLote(l).slice(-1)[0];return !u||d10(u.data)<h7}).length)+' tanques']]}
 const cardsSel=()=>{const v=ls.get('gp_cards',null);return Array.isArray(v)&&v.length?v:CARDS_PADRAO.slice()};
+/* Configurar cards igual ao MP (08/12): mudanças valem na hora; arrastar (⠿) ou setas para ordenar; Restaurar padrão; Fechar */
 function configurarCards(){const nomes=cardsDef([]).map(x=>x[0]);let C=cardsSel().filter(n=>nomes.includes(n));
-  const j=janela('Cards do topo','<p><small>Marque os que quer ver e use as setas para ordenar. As mudanças só valem ao clicar em Concluir.</small></p><div id="ccd"></div>',{botoes:[{t:'Restaurar padrão',c:'branco',fn:f=>{ls.set('gp_cards',null);f();pintarKpis()}},{t:'Concluir',c:'ok',fn:f=>{ls.set('gp_cards',C.slice());f();pintarKpis()}}]});
-  const ordem=()=>C.concat(nomes.filter(n=>!C.includes(n)));
-  const pinta=()=>{const O=ordem();j.el.querySelector('#ccd').innerHTML=O.map((n,i)=>'<div style="display:flex;align-items:center;gap:8px;padding:3px 0"><label class="chk" style="flex:1"><input type="checkbox" data-cc="'+esc(n)+'" style="width:auto"'+(C.includes(n)?' checked':'')+'> '+esc(n)+'</label><button class="btn pq sec" data-cu="'+i+'">▲</button><button class="btn pq sec" data-cd="'+i+'">▼</button></div>').join('');
-    j.el.querySelectorAll('[data-cc]').forEach(x=>x.onchange=()=>{const n=x.dataset.cc;if(x.checked){if(!C.includes(n))C.push(n)}else C=C.filter(y=>y!==n);pinta()});
-    const mv=(i,d)=>{const O=ordem();const k=i+d;if(k<0||k>=O.length)return;[O[i],O[k]]=[O[k],O[i]];C=O.filter(n=>C.includes(n));pinta()};
-    j.el.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>mv(+b.dataset.cu,-1));j.el.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>mv(+b.dataset.cd,1))};pinta()}
+  const aplica=()=>{ls.set('gp_cards',C.slice());pintarKpis()};
+  const j=janela('Cards do topo','<p style="margin:0 0 6px"><small style="color:#667">Marque os que quer ver, arraste ou use as setas para ordenar. As mudanças valem na hora.</small></p><div style="text-align:right;font-size:11px;letter-spacing:.5px;color:#667;font-weight:700">POSIÇÃO</div><div id="ccd"></div>',
+    {botoes:[{t:'Restaurar padrão',c:'branco',fn:()=>{C=CARDS_PADRAO.slice();ls.set('gp_cards',null);pintarKpis();pinta()}},{t:'Fechar',c:'ok',fn:f=>f()}]});
+  let ordem=C.concat(nomes.filter(n=>!C.includes(n)));
+  const syncC=()=>{C=ordem.filter(n=>C.includes(n))};
+  const pinta=()=>{ordem=C.concat(ordem.filter(n=>!C.includes(n)).filter(n=>nomes.includes(n)));nomes.forEach(n=>{if(!ordem.includes(n))ordem.push(n)});
+    const box=j.el.querySelector('#ccd');
+    box.innerHTML=ordem.map((n,i)=>{const on=C.includes(n);return '<div class="ccr" draggable="true" data-i="'+i+'" style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;'+(on?'':'color:#8a96a3')+'"><span class="ccg" title="Arraste para ordenar" style="cursor:grab;color:#9aa7b4;user-select:none;touch-action:none;font-size:16px">⠿</span><label class="chk" style="flex:1;margin:0"><input type="checkbox" data-cc="'+esc(n)+'" style="width:auto"'+(on?' checked':'')+'> '+esc(n)+'</label><button class="btn pq sec" data-cu="'+i+'" title="Mover para cima"'+(i===0?' disabled style="opacity:.3"':'')+'>▲</button><button class="btn pq sec" data-cd="'+i+'" title="Mover para baixo"'+(i===ordem.length-1?' disabled style="opacity:.3"':'')+'>▼</button></div>'}).join('');
+    box.querySelectorAll('[data-cc]').forEach(x=>x.onchange=()=>{const n=x.dataset.cc;if(x.checked){if(!C.includes(n))C.push(n);syncC()}else C=C.filter(y=>y!==n);aplica();pinta()});
+    const mv=(i,k)=>{if(k<0||k>=ordem.length||i===k)return;const [x]=ordem.splice(i,1);ordem.splice(k,0,x);syncC();aplica();pinta()};
+    box.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>mv(+b.dataset.cu,+b.dataset.cu-1));box.querySelectorAll('[data-cd]').forEach(b=>b.onclick=()=>mv(+b.dataset.cd,+b.dataset.cd+1));
+    /* arrastar com mouse */
+    let de=null;box.querySelectorAll('.ccr').forEach(r=>{r.ondragstart=e=>{de=+r.dataset.i;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.i)}catch(x){}};
+      r.ondragover=e=>{e.preventDefault();r.style.background='#eef4fa'};r.ondragleave=()=>r.style.background='';r.ondrop=e=>{e.preventDefault();r.style.background='';if(de!=null)mv(de,+r.dataset.i);de=null}});
+    /* arrastar no celular pela alça ⠿ */
+    box.querySelectorAll('.ccg').forEach(g=>g.onpointerdown=e=>{if(e.pointerType==='mouse')return;e.preventDefault();const r=g.closest('.ccr'),i0=+r.dataset.i;r.style.background='#eef4fa';
+      const mova=ev=>{ev.preventDefault()};const solta=ev=>{document.removeEventListener('pointermove',mova);document.removeEventListener('pointerup',solta);r.style.background='';const alvo=document.elementFromPoint(ev.clientX,ev.clientY);const rr=alvo&&alvo.closest&&alvo.closest('.ccr');if(rr&&box.contains(rr))mv(i0,+rr.dataset.i)};
+      document.addEventListener('pointermove',mova,{passive:false});document.addEventListener('pointerup',solta)})};
+  pinta()}
 function pintarKpis(){const base=PAI_FILT&&PAINEL.modo==='pov'&&PAINEL.vis==='lista'&&document.querySelector('#lc')?PAI_FILT:povoados();
   {const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(SELP.size?SELP.size+' selecionado'+(SELP.size>1?'s':'')+' · ':'')+new Set(base.map(l=>String(l.fk_tanque))).size+' tanques'}
   const box=document.getElementById('kp');if(!box)return;
