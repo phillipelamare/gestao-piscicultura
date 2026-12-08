@@ -1624,38 +1624,36 @@ const GEO={ult:null,id:null,ouv:new Set(),erro:'',
   completar(obj,campo,depois){if(obj[campo]&&obj[campo].lat!=null)return;const ini=Date.now();const f=u=>{if(!u)return;this.ouv.delete(f);if(Date.now()-ini>60000)return;obj[campo]=Object.assign({},u,{atrasado:1});depois&&depois()};this.ouv.add(f);setTimeout(()=>this.ouv.delete(f),61000)}};
 const linkMapa=g=>g&&g.lat!=null?'https://www.google.com/maps?q='+g.lat+','+g.lon:null;
 const geoTxt=g=>!g?'—':g.lat!=null?'<a href="'+linkMapa(g)+'" target="_blank" rel="noopener" title="'+g.lat+', '+g.lon+' · precisão ±'+g.prec+' m">📍 ±'+g.prec+' m</a>':'<span title="'+esc(g.erro||'')+'" style="color:#a32020">sem GPS</span>';
-const ESRI_TILES='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 function mapaSatelite(box){
   if(!MAPA_CRIT.some(c=>c.k===MAPA_COR))MAPA_COR='sit';
   const grupos=[...new Set(MAPA_CRIT.map(c=>c.g))];
   const opts=grupos.map(g=>{const o=MAPA_CRIT.filter(c=>c.g===g).map(c=>'<option value="'+c.k+'">'+c.t+'</option>').join('');return g?'<optgroup label="'+g+'">'+o+'</optgroup>':o}).join('');
   box.innerHTML='<div class="mpw"><div id="sat" class="sat"></div><div id="sat3" class="sat sat3" hidden></div>'+
    '<div class="mp-tit"><span class="mp-ic">▦</span><div><small>MAPA DE TANQUES</small><b>'+esc(CFG.FAZENDA)+'</b></div></div>'+
-   '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>IMAGEM</small><select id="mf"><option value="drone">Drone (09/10/2025)</option><option value="google">Google Satélite</option><option value="sat">Satélite Esri (2018)</option></select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
+   '<div class="mp-ctl"><label><small>COLORIR POR</small><select id="mc">'+opts+'</select></label><label><small>IMAGEM</small><select id="mf"><option value="drone">Drone (09/10/2025)</option><option value="google">Google Satélite</option></select></label><label><small>ETIQUETAS</small><select id="me"><option value="completo">Completo</option><option value="resumido">Resumido</option><option value="nome">Só nome</option></select></label></div>'+
    '<div class="mp-lat"><div class="mp-kpi" id="mk"></div><input id="mbu" placeholder="Buscar tanque ou lote"><div class="mp-lst" id="ml"></div><button class="mp-bt" id="mvi">Usar esta vista como inicial</button></div>'+
    '<div class="mp-leg" id="mleg"></div><div class="mp-det" id="mdet" hidden></div><div class="mp-ed" id="med" hidden></div>'+
    '<div class="mp-bts"><button class="mp-bt" id="mloc">📍 Onde estou</button><button class="mp-bt" id="mfz">Ver fazenda inteira</button><button class="mp-bt" id="m3d">Vista 3D</button></div></div>';
   const sel=box.querySelector('#mc'),sle=box.querySelector('#me');sel.value=MAPA_COR;sle.value=MAPA_ETQ;
   const m=L.map(box.querySelector('#sat'),{zoomControl:false,attributionControl:true,scrollWheelZoom:false,zoomSnap:0.25,zoomDelta:0.5,doubleClickZoom:false});
   L.control.zoom({position:'bottomright'}).addTo(m);m.on('click focus',()=>m.scrollWheelZoom.enable());m.getContainer().addEventListener('mouseleave',()=>m.scrollWheelZoom.disable());
-  const esri=L.tileLayer(ESRI_TILES,{maxZoom:21,maxNativeZoom:19,attribution:'Imagens © Esri, Maxar'}).addTo(m);
+  /* 08/12: imagem Esri retirada; o Google Satélite fica sempre por baixo e a foto do drone, quando escolhida, por cima */
   const orto=L.layerGroup(ORTO.map(o=>L.imageOverlay(o.u,o.b,{attribution:'Ortofoto por drone · 09/10/2025'})));
-  const selF=box.querySelector('#mf');selF.value=MAPA_FUNDO;
+  if(!['google','drone'].includes(MAPA_FUNDO))MAPA_FUNDO='google';const selF=box.querySelector('#mf');selF.value=MAPA_FUNDO;
   let gLay=null,gSes=null;const gAttr=document.createElement('span');
-  const atribGoogle=async()=>{if(!gSes||MAPA_FUNDO!=='google')return;try{const mm=st.v3&&m3?{z:Math.round(m3.getZoom()+1),b:m3.getBounds()}:{z:Math.round(m.getZoom()),b:m.getBounds()};
+  const atribGoogle=async()=>{if(!gSes)return;try{const mm=st.v3&&m3?{z:Math.round(m3.getZoom()+1),b:m3.getBounds()}:{z:Math.round(m.getZoom()),b:m.getBounds()};
     const q='https://tile.googleapis.com/tile/v1/viewport?session='+gSes.s+'&key='+encodeURIComponent(gSes.k)+'&zoom='+Math.min(22,mm.z)+'&north='+mm.b.getNorth()+'&south='+mm.b.getSouth()+'&east='+mm.b.getEast()+'&west='+mm.b.getWest();
     const j=await fetch(q).then(r=>r.json());const t='Google · '+(j.copyright||'');m.attributionControl.removeAttribution(m._gAt||'');m._gAt=t;m.attributionControl.addAttribution(t);gAttr.textContent=t}catch(e){}};
   m.on('moveend',()=>{clearTimeout(m._ga);m._ga=setTimeout(atribGoogle,600)});
   async function fundo(){
-    if(MAPA_FUNDO==='google'){
-      if(!chaveGoogle()){MAPA_FUNDO='drone';selF.value='drone';if(!fundo.pediu){fundo.pediu=1;pedirChaveGoogle(()=>{MAPA_FUNDO='google';selF.value='google';ls.set('gp_mapa_fundo2','google');fundo()})}}
-      else{try{gSes=await sessaoGoogle()}catch(e){aviso(e.message,true);MAPA_FUNDO='drone';selF.value='drone';ls.set('gp_mapa_fundo','drone')}}}
-    orto.remove();if(gLay){gLay.remove();gLay=null}if(m._gAt){m.attributionControl.removeAttribution(m._gAt);m._gAt=null}
+    if(chaveGoogle()&&!gSes){try{gSes=await sessaoGoogle()}catch(e){if(MAPA_FUNDO==='google')aviso(e.message,true)}}
+    if(MAPA_FUNDO==='google'&&!gSes){MAPA_FUNDO='drone';selF.value='drone';
+      if(!chaveGoogle()&&!fundo.pediu){fundo.pediu=1;pedirChaveGoogle(()=>{MAPA_FUNDO='google';selF.value='google';ls.set('gp_mapa_fundo2','google');fundo()})}}
+    orto.remove();
+    if(gSes&&!gLay){gLay=L.tileLayer(urlGoogle(gSes),{maxZoom:21,maxNativeZoom:20}).addTo(m);gLay.bringToBack();atribGoogle()}
     if(MAPA_FUNDO==='drone')orto.addTo(m);
-    if(MAPA_FUNDO==='google'&&gSes){gLay=L.tileLayer(urlGoogle(gSes),{maxZoom:21,maxNativeZoom:20}).addTo(m);gLay.bringToBack();esri.bringToBack();atribGoogle()}
     if(m3&&m3.getStyle()){ORTO.forEach((o,i)=>m3.getLayer('o'+i)&&m3.setLayoutProperty('o'+i,'visibility',MAPA_FUNDO==='drone'?'visible':'none'));
-      if(MAPA_FUNDO==='google'&&gSes){if(!m3.getSource('goog')){m3.addSource('goog',{type:'raster',tiles:[urlGoogle(gSes)],tileSize:256,maxzoom:20,attribution:'Google'});m3.addLayer({id:'goog',type:'raster',source:'goog'},'tq-ext')}m3.setLayoutProperty('goog','visibility','visible')}
-      else if(m3.getLayer('goog'))m3.setLayoutProperty('goog','visibility','none')}
+      if(gSes&&!m3.getSource('goog')){m3.addSource('goog',{type:'raster',tiles:[urlGoogle(gSes)],tileSize:256,maxzoom:20,attribution:'Google'});m3.addLayer({id:'goog',type:'raster',source:'goog'},m3.getLayer('o0')?'o0':'tq-ext')}}
   }
   selF.onchange=()=>{MAPA_FUNDO=selF.value;if(MAPA_FUNDO!=='google'||chaveGoogle())ls.set('gp_mapa_fundo2',MAPA_FUNDO);fundo()};
   const T=all('viveiros').filter(t=>t.ativo!==false&&!['C7','C8'].includes(t.nome_tanque));
@@ -1705,7 +1703,7 @@ function mapaSatelite(box){
     try{await carregarMapLibre()}catch(e){aviso(e.message,1);return}
     const d=box.querySelector('#sat3');d.hidden=false;box.querySelector('#sat').style.visibility='hidden';st.v3=true;box.querySelector('#m3d').textContent='Vista de cima (2D)';
     const c=m.getCenter();
-    if(!m3){m3=new maplibregl.Map({container:d,style:{version:8,sources:{esri:{type:'raster',tiles:[ESRI_TILES],tileSize:256,maxzoom:19,attribution:'Imagens © Esri, Maxar'}},layers:[{id:'esri',type:'raster',source:'esri'}]},
+    if(!m3){m3=new maplibregl.Map({container:d,style:{version:8,sources:{},layers:[{id:'fundo',type:'background',paint:{'background-color':'#d9e2e7'}}]},
         center:[c.lng,c.lat],zoom:m.getZoom()-0.6,pitch:58,bearing:-18,maxPitch:75,attributionControl:{compact:true}});
       m3.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
       m3.on('load',()=>{m3.addSource('tq',{type:'geojson',data:geojson()});
