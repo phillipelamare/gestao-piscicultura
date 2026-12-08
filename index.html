@@ -356,6 +356,20 @@ const IDB={db:null,abrir(){return this.db||(this.db=new Promise((res,rej)=>{try{
   async get(k){try{const db=await this.abrir();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result??null);q.onerror=()=>res(null)})}catch(e){return null}},
   async set(k,v){try{const db=await this.abrir();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});return true}catch(e){return false}},
   async del(k){try{const db=await this.abrir();db.transaction('kv','readwrite').objectStore('kv').delete(k)}catch(e){}}};
+/* nada se perde se o aplicativo fechar, o aparelho desligar ou a bateria acabar:
+   a fila de envio e os rascunhos (despesca operacional, venda, formulários) são gravados no localStorage E, em espelho, no IndexedDB
+   com gravação garantida em disco; ao abrir, o que faltar num é recuperado do outro. O navegador é pedido a não apagar esses dados. */
+const ESPELHO=/^(gp_fila$|gp_dop_rasc:|gp_dope$|gp_vd_rasc|fjk_rasc:)/;
+IDB.setRaw=async function(k,v){try{const db=await this.abrir();const tx=db.transaction('kv','readwrite',{durability:'strict'});tx.objectStore('kv').put(v,k);await new Promise(r=>{tx.oncomplete=r;tx.onerror=r;tx.onabort=r})}catch(e){}};
+IDB.todos=async function(pfx){try{const db=await this.abrir();return await new Promise(res=>{const out=[];const q=db.transaction('kv').objectStore('kv').openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return res(out);if(String(c.key).startsWith(pfx))out.push([c.key,c.value]);c.continue()};q.onerror=()=>res(out)})}catch(e){return []}};
+(function(){try{const S=Storage.prototype,_set=S.setItem,_rm=S.removeItem;
+  S.setItem=function(k,v){try{return _set.call(this,k,v)}finally{if(this===window.localStorage&&ESPELHO.test(k))IDB.setRaw('ls:'+k,String(v))}};
+  S.removeItem=function(k){_rm.call(this,k);if(this===window.localStorage&&ESPELHO.test(k))IDB.del('ls:'+k)};
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}})();
+async function restaurarEspelho(){const L=await IDB.todos('ls:');for(const [kk,v] of L){const k=kk.slice(3);let at=null;try{at=localStorage.getItem(k)}catch(e){}
+    if(k==='gp_fila'){/* junta as duas cópias da fila, ficando com a versão mais recente de cada lançamento */let a=[],b=[];try{a=JSON.parse(at||'[]')}catch(e){}try{b=JSON.parse(v||'[]')}catch(e){}const M=new Map();[...b,...a].forEach(f=>{const c=f.tipo+'|'+f.id,x=M.get(c);if(!x||String(f.atualizado_em||'')>=String(x.atualizado_em||''))M.set(c,f)});
+      const fila=[...M.values()];if(fila.length!==a.length){DB.fila=fila;ls.set('gp_fila',fila)}}
+    else if(at==null){try{localStorage.setItem(k,v)}catch(e){}}}}
 async function guardarCache(){const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));const ok=await IDB.set('gp_cache',c);if(ok){try{localStorage.removeItem('gp_cache')}catch(e){}}else ls.set('gp_cache',c)}
 function aviso(t,er){const a=$('#aviso');a.textContent=t;a.className=er?'er':'';a.style.display='block';clearTimeout(aviso.t);aviso.t=setTimeout(()=>a.style.display='none',er?5000:3500)}
 const IC={
@@ -435,6 +449,7 @@ function status(on){DB.on=on;const p=$('#pill');if(SIM){p.className='pill sim';p
 function marcarAtualizado(){const d=new Date();$('#atz').textContent='Atualizado '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' às '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' – '+VERSAO}
 async function carregar(){
   if(SIM){semearSimulacao();return}
+  await restaurarEspelho();Object.assign(DOPE,ls.get('gp_dope',{}));
   const cache=(await IDB.get('gp_cache'))||ls.get('gp_cache',null);
   if(cache)for(const t in cache)(cache[t]||[]).forEach(o=>DB.m[t]&&DB.m[t].set(String(o._id),o));
   /* o que foi lançado sem internet e ainda não subiu também aparece (inclusive depois de recarregar off-line) */
