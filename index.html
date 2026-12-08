@@ -350,7 +350,13 @@ const diasGanho=(a,b)=>Math.max(1,dias(a,b)-1); /* sem o dia da última pesagem 
 const somaDias=(a,n)=>{const d=new Date(d10(a));d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const touch=matchMedia('(pointer:coarse)').matches;
-const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){const j=JSON.stringify(v);try{localStorage.setItem(k,j)}catch(e){/* memória do navegador cheia: libera a cópia antiga dos dados (agora guardada no IndexedDB) e tenta de novo, para nunca perder a fila nem os rascunhos */try{localStorage.removeItem('gp_cache');localStorage.setItem(k,j)}catch(e2){}}}};
+/* cópia dos dados para uso sem internet: fica no IndexedDB do aparelho (cabe muito mais que o localStorage, que tem só ~5 MB) */
+const IDB={db:null,abrir(){return this.db||(this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('gp',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}))},
+  async get(k){try{const db=await this.abrir();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result??null);q.onerror=()=>res(null)})}catch(e){return null}},
+  async set(k,v){try{const db=await this.abrir();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});return true}catch(e){return false}},
+  async del(k){try{const db=await this.abrir();db.transaction('kv','readwrite').objectStore('kv').delete(k)}catch(e){}}};
+async function guardarCache(){const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));const ok=await IDB.set('gp_cache',c);if(ok){try{localStorage.removeItem('gp_cache')}catch(e){}}else ls.set('gp_cache',c)}
 function aviso(t,er){const a=$('#aviso');a.textContent=t;a.className=er?'er':'';a.style.display='block';clearTimeout(aviso.t);aviso.t=setTimeout(()=>a.style.display='none',er?5000:3500)}
 const IC={
  peixe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c3-5 9-7 14-4l5-3-1 7 1 7-5-3c-5 3-11 1-14-4z"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/></svg>',
@@ -413,7 +419,7 @@ async function salvar(t,o){
   return o;
 }
 /* cópia local dos dados (para abrir sem internet) acompanha os lançamentos */
-let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()=>{try{const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c)}catch(e){}},2000)}
+let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()=>{guardarCache().catch(()=>{})},2000)}
 async function excluir(t,id){const o=get(t,id);if(!o)return;o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
 async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
@@ -429,7 +435,7 @@ function status(on){DB.on=on;const p=$('#pill');if(SIM){p.className='pill sim';p
 function marcarAtualizado(){const d=new Date();$('#atz').textContent='Atualizado '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' às '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' – '+VERSAO}
 async function carregar(){
   if(SIM){semearSimulacao();return}
-  const cache=ls.get('gp_cache',null);
+  const cache=(await IDB.get('gp_cache'))||ls.get('gp_cache',null);
   if(cache)for(const t in cache)(cache[t]||[]).forEach(o=>DB.m[t]&&DB.m[t].set(String(o._id),o));
   /* o que foi lançado sem internet e ainda não subiu também aparece (inclusive depois de recarregar off-line) */
   DB.fila.forEach(f=>{if(DB.m[f.tipo])DB.m[f.tipo].set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido}))});
@@ -448,7 +454,7 @@ async function carregar(){
       DB.fila.filter(f=>f.tipo===t).forEach(f=>novo.set(String(f.id),Object.assign({},f.dados,{_id:String(f.id),excluido:!!f.excluido})));
       DB.m[t]=novo;
     }
-    const c={};TIPOS.filter(t=>!PESADOS.includes(t)).forEach(t=>c[t]=all(t));ls.set('gp_cache',c);
+    await guardarCache();
     DB.carregado=true;status(true);marcarAtualizado();enviarFila();
     DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
       if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe();
@@ -4329,7 +4335,7 @@ function alterarSenha(){if(SIM||!DB.sb)return aviso('Disponível somente com ace
 async function sair(){
   if(DB.fila.length&&!confirm('Há '+DB.fila.length+' lançamento(s) ainda não enviados. Se sair agora, eles serão perdidos. Sair mesmo assim?'))return;
   try{await DB.sb.auth.signOut()}catch(e){}
-  ['gp_cache','gp_fila'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});location.reload();
+  ['gp_cache','gp_fila'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});await IDB.del('gp_cache');location.reload();
 }
 /* funciona sem internet: guarda o sistema e as bibliotecas no aparelho */
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
