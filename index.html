@@ -425,6 +425,7 @@ TIPOS.forEach(t=>DB.m[t]=new Map());
 const all=t=>[...DB.m[t].values()].filter(r=>!r.excluido);
 const get=(t,id)=>id==null?null:DB.m[t].get(String(id))||null;
 async function salvar(t,o){
+  {const rg=regrasPerfil();if(rg.soConsulta&&rg.soConsulta.includes(t)){aviso('Seu perfil ('+meuPerfil()+') só consulta os manejos; o lançamento não foi gravado.',true);throw new Error('perfil somente consulta')}}
   o=Object.assign({},o);if(!o._id)o._id=uid();
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
   DB.m[t].set(String(o._id),o);
@@ -559,7 +560,7 @@ function ind(l){
 function ultimaBio(loteId,antesDe){return all('pesagem').filter(p=>String(p.fk_lote)===String(loteId)&&(!antesDe||d10(p.data)<antesDe)).sort((a,b)=>d10(b.data).localeCompare(d10(a.data)))[0]}
 
 /* =================== navegação e barra =================== */
-const NAV={pilha:[],ir(t,fn,e){this.pilha.push({t,fn,e});this.re();scrollTo(0,0)},
+const NAV={pilha:[],ir(t,fn,e){if(!podeVer(t)){aviso('Seu perfil ('+meuPerfil()+') não tem acesso a "'+t+'".',true);return}this.pilha.push({t,fn,e});this.re();scrollTo(0,0)},
  voltar(){if(this.pilha.length>1){this.pilha.pop();this.re();scrollTo(0,0)}},inicio(){this.pilha=this.pilha.slice(0,1);this.re()},
  re(){fecharLista();const p=this.pilha,b=$('#barra'),cur=p[p.length-1];
   b.hidden=p.length<2;$('#volta').classList.toggle('on',p.length>1);
@@ -1019,7 +1020,7 @@ function irMenu(g,s){
   if(g.senha)return pedirSenha(go);go()}
 function montarRail(){
   const r=$('#rail');if(!r||r.children.length)return;document.body.classList.add('comrail');
-  r.innerHTML='<div class="rlogo"><span class="ri" style="font-size:20px">🐟</span><span class="rt">FJK · Piscicultura</span></div>'+MENU_LAT.map((g,i)=>'<div class="rg" data-g="'+i+'"><div class="rl" data-g="'+i+'"><span class="ri">'+g.e+'</span><span class="rt">'+esc(g.t)+'</span>'+(g.sub?'<span class="ra">▶</span>':'')+'</div>'+(g.sub?'<div class="rs">'+g.sub.map((x,k)=>'<a data-g="'+i+'" data-s="'+k+'">'+x[1]+' '+esc(x[0])+'</a>').join('')+'</div>':'')+'</div>').join('')+
+  r.innerHTML='<div class="rlogo"><span class="ri" style="font-size:20px">🐟</span><span class="rt">FJK · Piscicultura</span></div>'+MENU_LAT.map((g,i)=>podeVer(g.t)?'<div class="rg" data-g="'+i+'"><div class="rl" data-g="'+i+'"><span class="ri">'+g.e+'</span><span class="rt">'+esc(g.t)+'</span>'+(g.sub?'<span class="ra">▶</span>':'')+'</div>'+(g.sub?'<div class="rs">'+g.sub.map((x,k)=>podeVer(x[0])?'<a data-g="'+i+'" data-s="'+k+'">'+x[1]+' '+esc(x[0])+'</a>':'').join('')+'</div>':'')+'</div>':'').join('')+
    '<div class="rl rfix" id="rfx" title="Manter o menu aberto"><span class="ri">📌</span><span class="rt">Manter aberto</span></div>';
   r.querySelectorAll('.rl[data-g]').forEach(d=>d.onclick=()=>irMenu(MENU_LAT[+d.dataset.g]));
   r.querySelectorAll('.rs a').forEach(a=>a.onclick=e=>{e.stopPropagation();const g=MENU_LAT[+a.dataset.g];irMenu(g,g.sub[+a.dataset.s])});
@@ -1029,7 +1030,7 @@ function montarRail(){
 function marcarRail(){const r=$('#rail');if(!r||!r.children.length)return;const p=NAV.pilha.map(x=>x.t);
   r.querySelectorAll('.rl[data-g]').forEach(d=>{const g=MENU_LAT[+d.dataset.g];d.classList.toggle('on',p.length<2?!g.fn:(p[1]===g.t||(g.t==='Minha fazenda'&&p[1]==='Cadastros')))});
   r.querySelectorAll('.rs a').forEach(a=>{const g=MENU_LAT[+a.dataset.g],x=g.sub[+a.dataset.s][0];a.classList.toggle('on',p[1]===g.t&&p[2]===x)})}
-function menu(el,itens,rodape){el.innerHTML='<div class="grade">'+itens.map((it,i)=>'<button class="q '+it.c+'" data-i="'+i+'">'+(it.s?'<small>'+esc(it.s)+'</small>':'')+'<span class="em">'+(it.e||'')+'</span><span>'+esc(it.t)+'</span></button>').join('')+'</div>'+(rodape||'');
+function menu(el,itens,rodape){el.innerHTML='<div class="grade">'+itens.map((it,i)=>!podeVer(it.t)?'':'<button class="q '+it.c+'" data-i="'+i+'">'+(it.s?'<small>'+esc(it.s)+'</small>':'')+'<span class="em">'+(it.e||'')+'</span><span>'+esc(it.t)+'</span></button>').join('')+'</div>'+(rodape||'');
   el.querySelectorAll('.q').forEach(b=>b.onclick=()=>{const it=itens[+b.dataset.i];if(it.senha)return pedirSenha(()=>NAV.ir(it.t,it.fn,it.e));NAV.ir(it.t,it.fn,it.e)})}
 
 /* =================== janelas, confirmação, senha =================== */
@@ -1053,6 +1054,20 @@ function info(msg,tit='Aviso'){janela(tit,'<div class="msg">'+msg+'</div>',{peq:
 let gestaoOk=false;
 function pedirSenha(fn){if(gestaoOk)return fn();const j=janela('Senha da gestão','<div class="form"><div class="f s12"><label>Digite a senha</label><input class="num n-in" id="sn" data-int="1" autocomplete="off"></div></div>',{peq:1,botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Entrar',fn:f=>{if(String(pn(j.el.querySelector('#sn').value)??'')===String(CFG.SENHA_GESTAO)||j.el.querySelector('#sn').value===CFG.SENHA_GESTAO){gestaoOk=true;f();fn()}else aviso('Senha incorreta.',true)}}]})}
 function usuario(){return ls.get('gp_usuario','')}
+/* ---------- Perfis de acesso (09/12), espelhando o Meu Pescado ----------
+   O perfil vem do cadastro de colaboradores (tipo "user"), pelo e-mail do login. Sem cadastro: acesso completo (dono).
+   Gerente: manejos, lotes, tanques, estoque e despesca operacional/pedido; sem Comercial, Relatórios, Minha fazenda,
+            Previsão de despesca, WhatsApp e sem valores financeiros (custo, faturamento, resultado).
+   Gestor financeiro: tudo, exceto Previsão de despesca, WhatsApp, NF-e, Colaboradores, Configurações e Logs;
+            manejos somente consulta (não lança nem altera nutrição, biometria, água, despesca, transferência, calagem, mortalidade). */
+const PERFIS={
+  'Gerente':{bloq:['Comercial','Lotes vendidos','Fluxo de caixa','Contas bancárias','Recibos','Notas fiscais (NF-e)','Relatórios','DRE','DFC','Custos de produção','Custos por lote','Biometria por tanque','Gráficos','Análise comparativa','Previsão de despesca','WhatsApp','Minha fazenda','Cadastros','Parceiros','Colaboradores','Tanques e linhas','Produtos do estoque','Parâmetros da água','Logs dos usuários','Configurações','Vender','Vendas efetivadas','Clientes','Peixes e preços','Aprovação de despescas','App antigo'],semValores:true},
+  'Gestor financeiro':{bloq:['Previsão de despesca','WhatsApp','Notas fiscais (NF-e)','Colaboradores','Logs dos usuários','Configurações'],soConsulta:['nutri__o','pesagem','analiseagua','despesca','transferencia_tanque','calcario','mortalidade']}};
+function meuCadastro(){const em=String(DB.email||ls.get('gp_email','')||'').toLowerCase();if(!em)return null;return all('user').find(u=>!u.excluido&&u.ativo!==false&&String(u.email||'').toLowerCase()===em)||null}
+function meuPerfil(){const u=meuCadastro();const t=u&&[].concat(u.os_tipo_usuario||[])[0];return PERFIS[t]?t:''}
+const regrasPerfil=()=>PERFIS[meuPerfil()]||{bloq:[]};
+const podeVer=t=>!regrasPerfil().bloq.includes(t);
+const semValores=()=>!!regrasPerfil().semValores;
 function pedirUsuario(fn){const j=janela('Identificação','<div class="msg" style="margin-bottom:10px">Informe o nome do responsável por este aparelho. A pergunta é feita uma única vez.</div><div class="form"><div class="f s12"><label>Nome do responsável</label><input id="nu" autocomplete="off"></div></div>',{peq:1,botoes:[{t:'Confirmar',fn:f=>{const v=j.el.querySelector('#nu').value.trim();if(!v)return aviso('Informe o nome para continuar.',true);ls.set('gp_usuario',v);f();fn()}}]});j.raiz.querySelector('.fx').style.display='none'}
 
 /* =================== campos: seleção, filtros, números =================== */
@@ -1215,7 +1230,7 @@ const MODULOS=[
    {t:'Venda direta',e:'🛒',fn:()=>telaVdInicio},{t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1}];
 const PAINEL=Object.assign({vis:'lista',modo:'pov'},ls.get('gp_painel',{}));
 function telaInicio(el){
-  el.innerHTML='<div class="mods">'+MODULOS.map((m,i)=>'<button class="mod" data-i="'+i+'"><span class="em">'+m.e+'</span>'+esc(m.t)+'</button>').join('')+'</div><div id="pn"></div>'+
+  el.innerHTML='<div class="mods">'+MODULOS.map((m,i)=>podeVer(m.t)?'<button class="mod" data-i="'+i+'"><span class="em">'+m.e+'</span>'+esc(m.t)+'</button>':'').join('')+'</div><div id="pn"></div>'+
    '<div style="text-align:center;color:var(--mut);margin-top:18px;font-size:15px">Lançando como <b style="color:var(--ink)">'+esc(usuario()||'—')+'</b> · <a href="#" id="troca" style="color:#1a5fb4">trocar</a></div>';
   el.querySelectorAll('.mod').forEach(b=>b.onclick=()=>{const m=MODULOS[+b.dataset.i];const ir=()=>NAV.ir(m.t,m.fn(),m.e);if(m.senha)return pedirSenha(ir);ir()});
   el.querySelector('#troca').onclick=e=>{e.preventDefault();pedirUsuario(()=>NAV.re())};
@@ -1380,13 +1395,13 @@ function cardsDef(P){const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);const bio=s('bio
   const fat=P.reduce((a,l)=>a+ind(l).fat,0);const fcaM=bio-bioIni>0?rac/(bio-bioIni):null;const tqs=[...new Set(P.map(l=>String(l.fk_tanque)))];const area=tqs.reduce((a,t)=>a+(+((get('viveiros',t)||{})['tamanho_m²'])||0),0);
   const T=all('viveiros').filter(t=>!t.excluido);const areaTot=T.reduce((a,t)=>a+(+t['tamanho_m²']||0),0);const cap=tqs.reduce((a,t)=>a+(+((get('viveiros',t)||{}).capacidade)||0),0);
   const media=f=>{const v=P.map(f).filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};const h15=somaDias(hoje(),-15),h7=somaDias(hoje(),-7);
-  return [['Tanques povoados','🌊',nf(tqs.length),false,SELP.size?'Tanques selecionados':null],['Custo em cultivo total','📉',rs(cus)],['Faturamento esperado total','📈',rs(fat)],['Resultado esperado total','$',rs(fat-cus),fat-cus<0],
+  const VAL=/Custo|Faturamento|Resultado/;const _cards=()=>[['Tanques povoados','🌊',nf(tqs.length),false,SELP.size?'Tanques selecionados':null],['Custo em cultivo total','📉',rs(cus)],['Faturamento esperado total','📈',rs(fat)],['Resultado esperado total','$',rs(fat-cus),fat-cus<0],
    ['Biomassa total','⚖️',nf(bio,2)+' kg'],['População total','🐟',nf(pop)+' un'],['Ração total','🌾',nf(rac,2)+' kg'],['FCA médio em cultivo','📋',nf(fcaM,2)],
    ['Custo por kg médio','💲',bio?rs(cus/bio):'-'],['Sobrevivência média','❤️',pc(media(l=>l.sobrev_estat??1))],['Ocupação da área','🗺️',areaTot?nf(area/areaTot*100,2)+'%':'-'],['Ocupação da capacidade','📦',cap?nf(bio/cap*100,2)+'%':'-'],
    ['Densidade média (un/m²)','🔢',nf(media(l=>{const a=areaTq(l);return a?(+l.populacao_atual||0)/a:null}),2)],['Biomassa por m² média (kg/m²)','⚖️',nf(media(l=>{const a=areaTq(l);return a?(+l.biomassa||0)/a:null}),3)],
    ['Área total (m²)','📐',nf(area)],['Mortalidade acumulada','📉',nf(P.reduce((a,l)=>a+mortTotal(l),0))+' un'],['GMD médio','📈',nf(media(l=>{const d=ind(l).dc;return d>0?(+l.biometria||0)/d:null}),2)+' g'],
    ['Dias de cultivo (média)','📅',nf(media(l=>ind(l).dc),0)+' dias'],['Sem biometria há mais de 15 dias','⚠️',nf(P.filter(l=>{const u=pesagensL(l).slice(-1)[0];return !u||d10(u.data)<h15}).length)+' tanques'],
-   ['Sem lançar mortalidade há mais de 7 dias','⚠️',nf(P.filter(l=>{const u=mortsLote(l).slice(-1)[0];return !u||d10(u.data)<h7}).length)+' tanques']]}
+   ['Sem lançar mortalidade há mais de 7 dias','⚠️',nf(P.filter(l=>{const u=mortsLote(l).slice(-1)[0];return !u||d10(u.data)<h7}).length)+' tanques']];return semValores()?_cards().filter(c=>!VAL.test(c[0])):_cards()}
 const cardsSel=()=>{const v=ls.get('gp_cards',null);return Array.isArray(v)&&v.length?v:CARDS_PADRAO.slice()};
 /* Configurar cards igual ao MP (08/12): mudanças valem na hora; arrastar (⠿) ou setas para ordenar; Restaurar padrão; Fechar */
 function configurarCards(){const nomes=cardsDef([]).map(x=>x[0]);let C=cardsSel().filter(n=>nomes.includes(n));
@@ -1558,7 +1573,7 @@ function lotesPainel(box){PAI_FILT=null;
      ord:1,dir:1,posPintar:tb=>tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoesPrep(get('viveiros',b.dataset.id),b)})});
     return;
   }
-  const D=Object.fromEntries(colsPainelDef());const cols=colsPainel().filter(n=>D[n]).map(n=>D[n]);
+  const D=Object.fromEntries(colsPainelDef());const cols=colsPainel().filter(n=>D[n]&&!(semValores()&&/Custo|Faturamento|Resultado|Preço|Valor/.test(n))).map(n=>D[n]);
   const bq=l=>{const q=(PAINEL.q||'').trim().toLowerCase();if(!q)return true;const t=get('viveiros',l.fk_tanque);return [nomeT(l.fk_tanque),l.nome_lote,PAI_NOME(l),nomeP(l.fk_parceiro),linhaDe(t),l.os_fase||''].join(' ').toLowerCase().includes(q)};
   tabela(lc,{titulo:'Painel · Lotes povoados',linhas:()=>povoados().filter(bq),
    filtros:[{k:'lo',t:'Lote',f:l=>PAI_NOME(l)},{k:'lpt',t:'Lote por tanque',f:l=>l.nome_lote},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},{k:'li',t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque))},{k:'fa',t:'Fase',f:l=>l.os_fase||''},{k:'ti',t:'Tipo dos tanques',f:l=>(get('viveiros',l.fk_tanque)||{}).os_tipo_tanque||''}],
@@ -4277,7 +4292,7 @@ function telaVdInicio(el){cssVd();cssDop();const h=hoje(),seg=vdSeg(h),V=vdL('ve
     '<div class="dop-tq">'+B.map(b=>'<button class="dop-c" data-vi="'+b[0]+'" style="text-align:center;padding:18px"><div style="font-size:30px">'+b[1]+'</div><b style="font-size:15px;color:#0b3a5a">'+b[2]+'</b></button>').join('')+'</div>'+
     '<div class="dop-nota">Venda direta no padrão do site (etapa 1: Vender, Vendas efetivadas, Clientes, Peixes e preços). Os dados continuam <b>separados</b> do restante do sistema e são os mesmos do app antigo, que segue disponível para as telas ainda não migradas.</div>';
   const go={vend:()=>{VDV=VDV&&VDV.editId?null:VDV;NAV.ir('Vender',telaVdVender,'⚖️')},vendas:()=>NAV.ir('Vendas efetivadas',telaVdVendas,'🧾'),cli:()=>NAV.ir('Clientes',telaVdClientes,'👥'),ped:()=>NAV.ir('Pedido',telaVdPedido,'📝'),pex:()=>NAV.ir('Peixes e preços',telaVdPeixes,'🐠'),dop:()=>NAV.ir('Despesca operacional',telaDespOper,'🪣'),apr:()=>NAV.ir('Aprovação de despescas',telaDespAprov,'✅'),old:()=>NAV.ir('App antigo',telaVendaDireta,'🛒')};
-  el.querySelectorAll('[data-vi]').forEach(b=>b.onclick=go[b.dataset.vi])}
+  el.querySelectorAll('[data-vi]').forEach(b=>{const t={vend:'Vender',vendas:'Vendas efetivadas',cli:'Clientes',ped:'Pedido',pex:'Peixes e preços',dop:'Despesca operacional',apr:'Aprovação de despescas',old:'App antigo'}[b.dataset.vi];if(!podeVer(t))b.remove();else b.onclick=go[b.dataset.vi]})}
 /* ---------- Previsão de despesca ---------- */
 /* Previsão de despesca (igual ao Meu Pescado: modos Taxa/GMD, data prevista = hoje + (alvo − biometria atual) ÷ taxa) */
 const PREV=Object.assign({modo:'curva',taxa:null,alvo:null,tq:'',abertos:new Set()},{});PREV.abertos=new Set();
