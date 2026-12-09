@@ -564,7 +564,10 @@ const NAV={pilha:[],ir(t,fn,e){if(!podeVer(t)){aviso('Seu perfil ('+meuPerfil()+
  re(){fecharLista();const p=this.pilha,b=$('#barra'),cur=p[p.length-1];
   b.hidden=p.length<2;$('#volta').classList.toggle('on',p.length>1);
   if(p.length>1){const cam=p.slice(1);$('#cam').innerHTML='≡ '+(cur.e?'<span>'+cur.e+'</span>':'')+cam.map((x,i)=>i<cam.length-1?'<span class="c0">'+esc(x.t)+' ›</span>':'<span>'+esc(x.t)+'</span>').join(' ')}
-  const tl=$('#tela');tl.innerHTML='';const vd=$('#vdWrap');if(vd)vd.hidden=true;cur.fn(tl);try{marcarRail()}catch(e){}}};
+  const tl=$('#tela');tl.innerHTML='';const vd=$('#vdWrap');if(vd)vd.hidden=true;
+  if(regrasPerfil().semAcesso){b.hidden=true;tl.innerHTML='<div class="caixa" style="max-width:520px;margin:40px auto;text-align:center"><div style="font-size:40px">🔒</div><h2 style="color:#0c4761">Acesso não liberado</h2><p>O usuário <b>'+esc(meuEmail()||'-')+'</b> não está cadastrado em Colaboradores.<br>Procure o Administrador para liberar o acesso.</p><button class="btn" onclick="sair()">Sair</button></div>';try{const r=$('#rail');if(r)r.style.display='none'}catch(e){}return}
+  try{const r=$('#rail');if(r&&(r.style.display==='none'||window._railNv!==meuNivel().id)){r.style.display='';r.innerHTML='';montarRail()}}catch(e){}
+  cur.fn(tl);try{marcarRail()}catch(e){}}};
 /* sino de notificações (como no Meu Pescado: faturas em atraso; aqui também estoque e água) */
 function notificacoes(){const h=hoje();const L=[];const ign=new Set(ls.get('gp_notif_ign',[]));
   const atr=all('fluxocaixa').filter(r=>!r.excluido&&!['Pago','Recebido'].includes(r.os_status)&&d10(r.data_cobranca)&&d10(r.data_cobranca)<h);
@@ -1020,7 +1023,7 @@ function irMenu(g,s){
     if(s&&s[0]==='Novo lote'){NAV.re();novoLote();return}
     if(s){NAV.pilha.push({t:g.t,fn:g.fn(),e:g.e});NAV.ir(s[0],s[2](),s[1])}else NAV.ir(g.t,g.fn(),g.e)};
   if(g.senha&&gv&&regrasPerfil().admin)return pedirSenha(go);go()}
-function montarRail(){
+function montarRail(){try{window._railNv=meuNivel().id}catch(e){}
   const r=$('#rail');if(!r||r.children.length)return;document.body.classList.add('comrail');
   r.innerHTML='<div class="rlogo"><span class="ri" style="font-size:20px">🐟</span><span class="rt">FJK · Piscicultura</span></div>'+MENU_LAT.map((g,i)=>(podeVer(g.t)||(g.sub&&g.sub.some(x=>podeVer(x[0]))))?'<div class="rg" data-g="'+i+'"><div class="rl" data-g="'+i+'"><span class="ri">'+g.e+'</span><span class="rt">'+esc(g.t)+'</span>'+(g.sub?'<span class="ra">▶</span>':'')+'</div>'+(g.sub?'<div class="rs">'+g.sub.map((x,k)=>podeVer(x[0])?'<a data-g="'+i+'" data-s="'+k+'">'+x[1]+' '+esc(x[0])+'</a>':'').join('')+'</div>':'')+'</div>':'').join('')+
    '<div class="rl rfix" id="rfx" title="Manter o menu aberto"><span class="ri">📌</span><span class="rt">Manter aberto</span></div>';
@@ -1096,18 +1099,23 @@ const TIPO_NIVEL={'Gestor':'admin','Financeiro':'financeiro','Gestor financeiro'
 function niveisAcesso(){const c=get('config','niveis');const sal=c&&Array.isArray(c.niveis)?c.niveis:[];
   return NIVEIS_PADRAO.map(p=>{const x=sal.find(n=>n.id===p.id);return x?Object.assign({},p,x,{perm:Object.assign({},p.perm,x.perm||{})}):p})}
 function meuCadastro(){const em=String(DB.email||ls.get('gp_email','')||'').toLowerCase();if(!em)return null;return all('user').find(u=>!u.excluido&&u.ativo!==false&&String(u.email||'').toLowerCase()===em)||null}
+const ADMIN_FIXOS=['phillipe.ferreira@gmail.com','alexandrelamare@hotmail.com','ferreira.arthur@gmail.com'];
+const meuEmail=()=>String(DB.email||ls.get('gp_email','')||'').trim().toLowerCase();
 const nivelDe=u=>u&&(u.nivel_acesso||TIPO_NIVEL[[].concat(u.os_tipo_usuario||[])[0]])||'consulta';
 let _pfC={t:0,v:null};
-function meuNivel(){const n=Date.now();if(n-_pfC.t<1500&&_pfC.v)return _pfC.v;const u=meuCadastro();const L=niveisAcesso();const id=u?nivelDe(u):'admin';_pfC={t:n,v:L.find(x=>x.id===id)||L[0]};return _pfC.v}
+function meuNivel(){const n=Date.now();if(n-_pfC.t<1500&&_pfC.v)return _pfC.v;const L=niveisAcesso();const em=meuEmail();
+  if(SIM||ADMIN_FIXOS.includes(em)){_pfC={t:n,v:L[0]};return _pfC.v}
+  const u=meuCadastro();if(!u){_pfC={t:n,v:{id:'sem',nome:'Sem acesso',quem:'',perm:{},editarDias:0}};return _pfC.v}
+  const id=nivelDe(u);_pfC={t:n,v:L.find(x=>x.id===id)||L.find(x=>x.id==='consulta')};return _pfC.v}
 const meuPerfil=()=>meuNivel().nome;
-function regrasPerfil(){const nv=meuNivel();if(nv.id==='admin')return {bloq:[],soConsulta:[],excluir:'L',editarDias:null,admin:1};
+function regrasPerfil(){const nv=meuNivel();if(nv.id==='sem')return {semAcesso:1,bloq:PERM.flatMap(p=>p[3].t||[]).concat(['Manejos','Venda direta','Painel']),soConsulta:TIPOS.slice(),semValores:true,semCompraEstoque:true,excluir:'S',editarDias:0};if(nv.id==='admin')return {bloq:[],soConsulta:[],excluir:'L',editarDias:null,admin:1};
   const P=nv.perm,bloq=[],so=[];PERM.forEach(([,k,,m])=>{const v=P[k]||'S';if(m.t&&v==='S')bloq.push(...m.t);if(m.d&&v!=='L')so.push(...m.d)});
   if(PERM.filter(p=>p[0]==='Venda direta').every(p=>(P[p[1]]||'S')==='S'))bloq.push('Venda direta');
   return {bloq,soConsulta:so,semValores:(P.valores||'S')==='S',semCompraEstoque:(P.compras||'S')!=='L',excluir:P.excluir||'S',editarDias:nv.editarDias}}
 const podeVer=t=>!regrasPerfil().bloq.includes(t);
 const semValores=()=>!!regrasPerfil().semValores;window.__semV=semValores;
 /* trava de gravação: consulta, exclusão e edição de lançamentos antigos dos manejos */
-function travaPerfil(t,o){const rg=regrasPerfil();if(rg.admin)return;const ant=DB.m[t]&&DB.m[t].get(String(o._id));
+function travaPerfil(t,o){const rg=regrasPerfil();if(rg.admin)return;if(rg.semAcesso){aviso('Usuário sem acesso liberado.',true);throw new Error('sem acesso')}const ant=DB.m[t]&&DB.m[t].get(String(o._id));
   const pare=m=>{aviso('Seu nível de acesso ('+meuPerfil()+') '+m,true);throw new Error('nível de acesso')};
   if(t==='config'&&String(o._id)==='niveis')pare('não permite alterar os níveis de acesso.');
   if(rg.soConsulta.includes(t))pare('só permite consultar esta área; nada foi gravado.');
