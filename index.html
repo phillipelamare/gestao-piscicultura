@@ -425,8 +425,7 @@ TIPOS.forEach(t=>DB.m[t]=new Map());
 const all=t=>[...DB.m[t].values()].filter(r=>!r.excluido);
 const get=(t,id)=>id==null?null:DB.m[t].get(String(id))||null;
 async function salvar(t,o){
-  {const rg=regrasPerfil();if(rg.soConsulta&&rg.soConsulta.includes(t)){aviso('Seu perfil ('+meuPerfil()+') só consulta os manejos; o lançamento não foi gravado.',true);throw new Error('perfil somente consulta')}}
-  o=Object.assign({},o);if(!o._id)o._id=uid();
+  o=Object.assign({},o);if(!o._id)o._id=uid();travaPerfil(t,o);if(!DB.m[t].has(String(o._id))&&!o.criado_por)o.criado_por=meuUsuario()||usuario();
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
   DB.m[t].set(String(o._id),o);
   if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila();cacheDepois()}
@@ -435,7 +434,7 @@ async function salvar(t,o){
 }
 /* cópia local dos dados (para abrir sem internet) acompanha os lançamentos */
 let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()=>{guardarCache().catch(()=>{})},2000)}
-async function excluir(t,id){const o=get(t,id);if(!o)return;o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
+async function excluir(t,id){const o0=get(t,id);if(!o0)return;const o=Object.assign({},o0);o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
 async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
   /* a mesma ficha pode ter sido salva várias vezes sem internet: envia só a versão mais recente de cada uma
@@ -1013,14 +1012,15 @@ const MENU_LAT=[
  {t:'Venda direta',e:'🛒',fn:()=>telaVdInicio,sub:[['Despesca operacional','🪣',()=>telaDespOper],['Pedido','📝',()=>telaVdPedido],['Vender','⚖️',()=>{if(VDV&&VDV.editId)VDV=null;return telaVdVender}],['Vendas efetivadas','🧾',()=>telaVdVendas],['Clientes','👥',()=>telaVdClientes],['Peixes e preços','🐠',()=>telaVdPeixes],['Aprovação de despescas','✅',()=>telaDespAprov],['App antigo','🛒',()=>telaVendaDireta]]},
  {t:'Minha fazenda',e:'⚙️',fn:()=>telaCadastros,senha:1,sub:[['Parceiros','🤝',()=>telaParceiros],['Colaboradores','👥',()=>telaColab],['Minha fazenda','🏡',()=>telaMinhaFazenda],['Tanques e linhas','🌊',()=>telaTanques],['Produtos do estoque','📦',()=>telaEstoque],['Parâmetros da água','💧',()=>telaParametros],['Logs dos usuários','📜',()=>telaLogs],['Configurações','⚙️',()=>telaConfig]]}];
 function irMenu(g,s){
+  const gv=podeVer(g.t);if(!gv&&g.sub&&!s)s=g.sub.find(x=>podeVer(x[0]));
   const go=()=>{NAV.pilha=NAV.pilha.slice(0,1);
     if(!g.fn&&!s){NAV.re();scrollTo(0,0);return}
     if(s&&s[0]==='Novo lote'){NAV.re();novoLote();return}
     if(s){NAV.pilha.push({t:g.t,fn:g.fn(),e:g.e});NAV.ir(s[0],s[2](),s[1])}else NAV.ir(g.t,g.fn(),g.e)};
-  if(g.senha)return pedirSenha(go);go()}
+  if(g.senha&&gv&&regrasPerfil().admin)return pedirSenha(go);go()}
 function montarRail(){
   const r=$('#rail');if(!r||r.children.length)return;document.body.classList.add('comrail');
-  r.innerHTML='<div class="rlogo"><span class="ri" style="font-size:20px">🐟</span><span class="rt">FJK · Piscicultura</span></div>'+MENU_LAT.map((g,i)=>podeVer(g.t)?'<div class="rg" data-g="'+i+'"><div class="rl" data-g="'+i+'"><span class="ri">'+g.e+'</span><span class="rt">'+esc(g.t)+'</span>'+(g.sub?'<span class="ra">▶</span>':'')+'</div>'+(g.sub?'<div class="rs">'+g.sub.map((x,k)=>podeVer(x[0])?'<a data-g="'+i+'" data-s="'+k+'">'+x[1]+' '+esc(x[0])+'</a>':'').join('')+'</div>':'')+'</div>':'').join('')+
+  r.innerHTML='<div class="rlogo"><span class="ri" style="font-size:20px">🐟</span><span class="rt">FJK · Piscicultura</span></div>'+MENU_LAT.map((g,i)=>(podeVer(g.t)||(g.sub&&g.sub.some(x=>podeVer(x[0]))))?'<div class="rg" data-g="'+i+'"><div class="rl" data-g="'+i+'"><span class="ri">'+g.e+'</span><span class="rt">'+esc(g.t)+'</span>'+(g.sub?'<span class="ra">▶</span>':'')+'</div>'+(g.sub?'<div class="rs">'+g.sub.map((x,k)=>podeVer(x[0])?'<a data-g="'+i+'" data-s="'+k+'">'+x[1]+' '+esc(x[0])+'</a>':'').join('')+'</div>':'')+'</div>':'').join('')+
    '<div class="rl rfix" id="rfx" title="Manter o menu aberto"><span class="ri">📌</span><span class="rt">Manter aberto</span></div>';
   r.querySelectorAll('.rl[data-g]').forEach(d=>d.onclick=()=>irMenu(MENU_LAT[+d.dataset.g]));
   r.querySelectorAll('.rs a').forEach(a=>a.onclick=e=>{e.stopPropagation();const g=MENU_LAT[+a.dataset.g];irMenu(g,g.sub[+a.dataset.s])});
@@ -1054,22 +1054,65 @@ function info(msg,tit='Aviso'){janela(tit,'<div class="msg">'+msg+'</div>',{peq:
 let gestaoOk=false;
 function pedirSenha(fn){if(gestaoOk)return fn();const j=janela('Senha da gestão','<div class="form"><div class="f s12"><label>Digite a senha</label><input class="num n-in" id="sn" data-int="1" autocomplete="off"></div></div>',{peq:1,botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Entrar',fn:f=>{if(String(pn(j.el.querySelector('#sn').value)??'')===String(CFG.SENHA_GESTAO)||j.el.querySelector('#sn').value===CFG.SENHA_GESTAO){gestaoOk=true;f();fn()}else aviso('Senha incorreta.',true)}}]})}
 function usuario(){return ls.get('gp_usuario','')}
-/* ---------- Perfis de acesso (09/12), espelhando o Meu Pescado ----------
-   O perfil vem do cadastro de colaboradores (tipo "user"), pelo e-mail do login. Sem cadastro: acesso completo (dono).
-   Gerente: manejos, lotes, tanques, estoque; consulta relatórios de produção e previsão de despesca; sem Comercial, DRE/DFC,
-            custos, Venda direta, Minha fazenda, WhatsApp e sem valores financeiros no painel.
-   Gestor financeiro: comercial (com NF-e), DRE/DFC, consulta de custos e relatórios, estoque, lotes, tanques;
-            manejos somente consulta; sem Venda direta, Minha fazenda, Previsão de despesca e WhatsApp. */
-/* Regras definidas pelo Dr. Phillipe na planilha "Acessos por usuário" em 09/12 */
-const PERFIS={
-  'Gerente':{bloq:['Comercial','Lotes vendidos','Fluxo de caixa','Contas bancárias','Recibos','Notas fiscais (NF-e)','DRE','DFC','Custos de produção','Custos por lote','Vendas','Fornecedores','Despescas por parceiros','WhatsApp','Venda direta','Despesca operacional','Pedido','Vender','Vendas efetivadas','Clientes','Peixes e preços','Aprovação de despescas','App antigo','Minha fazenda','Cadastros','Parceiros','Colaboradores','Produtos do estoque','Parâmetros da água','Logs dos usuários','Configurações'],semValores:true,semCompraEstoque:true},
-  'Gestor financeiro':{bloq:['Previsão de despesca','WhatsApp','Venda direta','Despesca operacional','Pedido','Vender','Vendas efetivadas','Clientes','Peixes e preços','Aprovação de despescas','App antigo','Minha fazenda','Cadastros','Parceiros','Colaboradores','Produtos do estoque','Parâmetros da água','Logs dos usuários','Configurações'],soConsulta:['nutri__o','pesagem','analiseagua','despesca','transferencia_tanque','calcario','mortalidade']}};
+/* ---------- Níveis de acesso (09/12) ----------
+   Cada colaborador recebe um nível (Minha fazenda › Colaboradores). As regras de cada nível são editáveis na
+   mesma tela (botão "Níveis de acesso") e ficam gravadas em config/niveis. Sem cadastro pelo e-mail do login: Administrador.
+   Valores: L = lança e edita · C = só consulta · S = sem acesso. Excluir: L = qualquer · C = só o próprio, no mesmo dia · S = não exclui. */
+const PERM=[
+ ['Painel inicial','valores','Valores em dinheiro (painel, ficha do lote, estoque, relatórios, PDF e Excel)',{v:1}],
+ ['Manejos','nutricao','Nutrição',{t:['Nutrição'],d:['nutri__o']}],['Manejos','agua','Análise de água',{t:['Análise de água'],d:['analiseagua']}],
+ ['Manejos','biometria','Biometria',{t:['Biometria'],d:['pesagem']}],['Manejos','despesca','Despesca',{t:['Despesca'],d:['despesca']}],
+ ['Manejos','transf','Transferência',{t:['Transferência'],d:['transferencia_tanque']}],['Manejos','calagem','Fertilização e calagem',{t:['Fertilização e calagem'],d:['calcario']}],
+ ['Manejos','mortalidade','Mortalidade',{t:['Mortalidade'],d:['mortalidade']}],
+ ['Estoque','estoque','Estoque: saídas, consumo e saldo',{t:['Estoque']}],['Estoque','compras','Estoque: compras (entrada com preço)',{c:1}],
+ ['Lotes','lotes','Lotes por tanque, Lote completo e Novo lote',{t:['Lotes','Lotes por tanque','Lote completo','Novo lote']}],
+ ['Tanques','tanques','Tanques (situação, lotes, mapa, criar e editar)',{t:['Tanques','Tanques e linhas']}],
+ ['Comercial','comercial','Comercial: lotes vendidos, fluxo de caixa, contas, recibos, NF-e',{t:['Comercial','Lotes vendidos','Fluxo de caixa','Contas bancárias','Recibos','Notas fiscais (NF-e)','Vendas','Fornecedores','Despescas por parceiros'],d:['conta_bancaria','recibo','nfe']}],
+ ['Relatórios','dre','DRE e DFC',{t:['DRE','DFC']}],['Relatórios','custos','Custos de produção e custos por lote',{t:['Custos de produção','Custos por lote']}],
+ ['Relatórios','relatorios','Relatórios de produção, gráficos e análise comparativa',{t:['Relatórios','Gráficos']}],
+ ['Previsão','previsao','Previsão de despesca',{t:['Previsão de despesca']}],['WhatsApp','whatsapp','WhatsApp',{t:['WhatsApp']}],
+ ['Venda direta','vd_dop','Despesca operacional',{t:['Despesca operacional']}],['Venda direta','vd_ped','Pedido',{t:['Pedido'],d:['vd_pedidos']}],
+ ['Venda direta','vd_vend','Vender e Vendas efetivadas',{t:['Vender','Vendas efetivadas'],d:['vd_vendas','vd_receb','vd_ajustes','vd_bags','vd_doacoes','vd_custos','vd_repasses']}],
+ ['Venda direta','vd_cli','Clientes',{t:['Clientes']}],['Venda direta','vd_pre','Peixes e preços',{t:['Peixes e preços']}],
+ ['Venda direta','vd_apr','Aprovação de despescas',{t:['Aprovação de despescas']}],['Venda direta','vd_old','App antigo',{t:['App antigo']}],
+ ['Minha fazenda','mf_parc','Parceiros (clientes e fornecedores)',{t:['Parceiros']}],
+ ['Minha fazenda','mf_prod','Produtos do estoque e parâmetros da água',{t:['Produtos do estoque','Parâmetros da água'],d:['parametrosanaliseagua']}],
+ ['Minha fazenda','mf_adm','Dados da fazenda, colaboradores, níveis, logs e configurações',{t:['Minha fazenda','Cadastros','Colaboradores','Logs dos usuários','Configurações'],d:['user']}],
+ ['Geral','excluir','Excluir lançamentos dos manejos',{x:1}]];
+const MANEJO_T=['nutri__o','analiseagua','pesagem','despesca','transferencia_tanque','calcario','mortalidade'];
+const _nv=(id,nome,quem,def,ex,dias)=>({id,nome,quem,perm:Object.assign(Object.fromEntries(PERM.map(p=>[p[1],def])),ex),editarDias:dias});
+const S_VD={vd_dop:'S',vd_ped:'S',vd_vend:'S',vd_cli:'S',vd_pre:'S',vd_apr:'S',vd_old:'S'},S_MF={mf_parc:'S',mf_prod:'S',mf_adm:'S'};
+const NIVEIS_PADRAO=[
+ _nv('admin','Administrador','Dr. Phillipe e irmãos','L',{},null),
+ _nv('financeiro','Gestor financeiro','Escritório','L',Object.assign({nutricao:'C',agua:'C',biometria:'C',despesca:'C',transf:'C',calagem:'C',mortalidade:'C',custos:'C',relatorios:'C',previsao:'S',whatsapp:'S'},S_VD,S_MF),null),
+ _nv('producao','Gerente de produção','Gerente da piscicultura','L',Object.assign({valores:'S',estoque:'L',compras:'C',comercial:'S',dre:'S',custos:'S',relatorios:'C',previsao:'C',whatsapp:'S'},S_VD,S_MF),7),
+ _nv('tecnico','Técnico / engenheiro','Engenheiro de campo','L',Object.assign({valores:'S',estoque:'C',compras:'S',comercial:'S',dre:'S',custos:'S',relatorios:'C',previsao:'C',whatsapp:'S',excluir:'C'},S_VD,S_MF,{vd_dop:'L'}),7),
+ _nv('operador','Operador de campo','Tratadores','S',{nutricao:'L',agua:'L',biometria:'L',mortalidade:'L',excluir:'S'},7),
+ _nv('vendedor','Vendedor','Venda direta','S',{vd_dop:'C',vd_ped:'L',vd_vend:'L',vd_cli:'L',vd_pre:'C',excluir:'S'},7),
+ _nv('consulta','Consulta','Sócio ou visitante','C',Object.assign({valores:'S',compras:'S',comercial:'S',dre:'S',custos:'S',whatsapp:'S',excluir:'S'},S_VD,S_MF),0)];
+const TIPO_NIVEL={'Gestor':'admin','Financeiro':'financeiro','Gestor financeiro':'financeiro','Gerente':'producao','Supervisor de campo':'tecnico','Visitante':'consulta','Franqueado':'consulta'};
+function niveisAcesso(){const c=get('config','niveis');const sal=c&&Array.isArray(c.niveis)?c.niveis:[];
+  return NIVEIS_PADRAO.map(p=>{const x=sal.find(n=>n.id===p.id);return x?Object.assign({},p,x,{perm:Object.assign({},p.perm,x.perm||{})}):p})}
 function meuCadastro(){const em=String(DB.email||ls.get('gp_email','')||'').toLowerCase();if(!em)return null;return all('user').find(u=>!u.excluido&&u.ativo!==false&&String(u.email||'').toLowerCase()===em)||null}
-let _pfC={t:0,v:''};
-function meuPerfil(){const n=Date.now();if(n-_pfC.t<1500)return _pfC.v;const u=meuCadastro();const t=u&&[].concat(u.os_tipo_usuario||[])[0];_pfC={t:n,v:PERFIS[t]?t:''};return _pfC.v}
-const regrasPerfil=()=>PERFIS[meuPerfil()]||{bloq:[]};
+const nivelDe=u=>u&&(u.nivel_acesso||TIPO_NIVEL[[].concat(u.os_tipo_usuario||[])[0]])||'consulta';
+let _pfC={t:0,v:null};
+function meuNivel(){const n=Date.now();if(n-_pfC.t<1500&&_pfC.v)return _pfC.v;const u=meuCadastro();const L=niveisAcesso();const id=u?nivelDe(u):'admin';_pfC={t:n,v:L.find(x=>x.id===id)||L[0]};return _pfC.v}
+const meuPerfil=()=>meuNivel().nome;
+function regrasPerfil(){const nv=meuNivel();if(nv.id==='admin')return {bloq:[],soConsulta:[],excluir:'L',editarDias:null,admin:1};
+  const P=nv.perm,bloq=[],so=[];PERM.forEach(([,k,,m])=>{const v=P[k]||'S';if(m.t&&v==='S')bloq.push(...m.t);if(m.d&&v!=='L')so.push(...m.d)});
+  if(PERM.filter(p=>p[0]==='Venda direta').every(p=>(P[p[1]]||'S')==='S'))bloq.push('Venda direta');
+  return {bloq,soConsulta:so,semValores:(P.valores||'S')==='S',semCompraEstoque:(P.compras||'S')!=='L',excluir:P.excluir||'S',editarDias:nv.editarDias}}
 const podeVer=t=>!regrasPerfil().bloq.includes(t);
 const semValores=()=>!!regrasPerfil().semValores;window.__semV=semValores;
+/* trava de gravação: consulta, exclusão e edição de lançamentos antigos dos manejos */
+function travaPerfil(t,o){const rg=regrasPerfil();if(rg.admin)return;const ant=DB.m[t]&&DB.m[t].get(String(o._id));
+  const pare=m=>{aviso('Seu nível de acesso ('+meuPerfil()+') '+m,true);throw new Error('nível de acesso')};
+  if(t==='config'&&String(o._id)==='niveis')pare('não permite alterar os níveis de acesso.');
+  if(rg.soConsulta.includes(t))pare('só permite consultar esta área; nada foi gravado.');
+  if(!MANEJO_T.includes(t)||!ant)return;
+  const eu=String(meuUsuario()||usuario()),meu=String(ant.criado_por||'')===eu||String(ant.fk_user_responsavel||'')===eu,hj=d10(ant['Created Date']||'')===hoje();
+  if(o.excluido){if(rg.excluir==='S')pare('não permite excluir lançamentos.');if(rg.excluir==='C'&&!(meu&&hj))pare('só permite excluir o próprio lançamento, no mesmo dia.');return}
+  if(rg.editarDias!=null&&rg.editarDias!==''){const dd=dias(d10(ant['Created Date']||ant.data||hoje()),hoje());if(dd>+rg.editarDias)pare('só permite editar lançamentos de até '+rg.editarDias+' dia(s).')}}
 /* Perfil sem valores (Gerente): oculta colunas e indicadores em dinheiro em todas as telas, PDFs e planilhas */
 const VALCOL=/^(custo|faturamento|resultado|valor|pre[cç]o|receita|lucro|margem|total \(r\$\)|r\$|últ\. entrada|ult\. entrada|despescado)/i;
 const ehValor=t=>VALCOL.test(String(t==null?'':(typeof t==='object'?(t.content??t.t??''):t)).trim());
@@ -2468,7 +2511,7 @@ function lancarNutricao(){
 }
 /* ---------- Nutrição express / proporcional / por igual / mistura (igual ao Meu Pescado) ---------- */
 const estNutri=e=>e.os_tipo_estoque==='Ração'||e.os_tipo_estoque==='Nutrição (sem FCA)';
-const meuUsuario=()=>(all('user').find(u=>u.email===usuario()||u.nome===usuario())||{})._id||'';
+const meuUsuario=()=>((typeof meuCadastro==='function'&&meuCadastro())||all('user').find(u=>u.email===usuario()||u.nome===usuario())||{})._id||'';
 async function gravarNutricao(C,itens){
   /* itens: [{l,e,q}] — agrupa a baixa de estoque por produto */
   const porE=new Map();itens.forEach(x=>{if(!porE.has(x.e._id))porE.set(x.e._id,{e:x.e,q:0});porE.get(x.e._id).q+=x.q});
@@ -4418,19 +4461,35 @@ function editarParceiro(p){const novo=!p._id;const v=k=>esc(p[k]==null?'':String
 function precoQuiloParceiro(p){const pr=p.preco_kg_tamanho||{};const bl=(t)=>'<div class="caixa" style="padding:0;border:1px solid #0f6788"><div style="background:#0f6788;color:#fff;text-align:center;padding:4px;font-weight:600">Tamanho '+t+'</div><div style="padding:8px"><label>Preço por quilo</label><input id="pq'+t+'" inputmode="decimal" value="'+(pr[t]!=null?nf(pr[t],2):'')+'" placeholder="Digite o preço por quilo - '+t+'"></div></div>';
   const j=janela('Adicionar preço por quilo','<p style="margin-top:0"><small>Cliente: '+esc(p.nome)+'</small></p>'+bl('P')+bl('M')+bl('G'),{peq:1,botoes:[{t:'Cadastrar',c:'ok',fn:async f=>{const o={};['P','M','G'].forEach(t=>{const v=j.el.querySelector('#pq'+t).value.trim();if(v!=='')o[t]=num(v)});p.preco_kg_tamanho=o;await salvar('parceiros1',p);f();aviso('Preços cadastrados.')}}]})}
 const TIPOS_US=['Financeiro','Gerente','Gestor','Gestor financeiro','Supervisor de campo','Visitante','Franqueado'];const PAG_EXTRAS=['Parceiros','Custos extras','Lotes vendidos (sem financeiro)'];
-function telaColab(el){tabela(el,{titulo:'Colaboradores',acoes:'<button class="btn ok" id="nc">Novo colaborador</button>',linhas:()=>all('user').filter(u=>!u.excluido),
+function telaColab(el){tabela(el,{titulo:'Colaboradores',acoes:'<button class="btn ok" id="nc">Novo colaborador</button><button class="btn sec" id="nna">🔐 Níveis de acesso</button>',linhas:()=>all('user').filter(u=>!u.excluido),
   filtros:[{k:'t',t:'Tipo usuário',f:u=>u.os_tipo_usuario||[]},{k:'u',t:'Escolha o usuário',f:u=>u.nome}],
-  colunas:[{t:'Nome',f:u=>u.nome},{t:'Email',f:u=>u.email||'-'},{t:'Tipo de perfil',f:u=>(u.os_tipo_usuario||[]).join(', ')},{t:'Telefone',f:u=>u.telefone||'-'},{t:'Permissões habilitadas',f:u=>(u.permissoes||['Editar','Deletar']).join(', ')},
+  colunas:[{t:'Nome',f:u=>u.nome},{t:'Email',f:u=>u.email||'-'},{t:'Tipo de perfil',f:u=>(u.os_tipo_usuario||[]).join(', ')},{t:'Nível de acesso',f:u=>nomeNivel(nivelDe(u))},{t:'Telefone',f:u=>u.telefone||'-'},
    {t:'Ações',f:()=>'',semExp:1,fmt:(v,u)=>'<button class="btn pq sec" data-ua="'+esc(u._id)+'">•••</button>'}],ord:0,dir:1,onLinha:infoColab,
   posPintar:tb=>tb.querySelectorAll('[data-ua]').forEach(b=>b.onclick=e=>{e.stopPropagation();const u=get('user',b.dataset.ua);menuFlutuante(b,[{t:'Informações',fn:()=>infoColab(u)},{t:'Editar colaborador',fn:()=>editarColab(u)},{t:'Excluir colaborador',er:1,fn:()=>{if(String(u._id)===String(meuUsuario&&meuUsuario()))return aviso('Você não pode excluir o próprio usuário.',true);confirmar('Confirma a exclusão de <b>'+esc(u.nome)+'</b>?',async()=>{await excluir('user',u._id);NAV.re()})}}])})});
-  el.querySelector('#nc').onclick=()=>editarColab({})}
+  el.querySelector('#nc').onclick=()=>editarColab({});el.querySelector('#nna').onclick=janelaNiveis}
+const nomeNivel=id=>(niveisAcesso().find(n=>n.id===id)||{}).nome||'-';
+function janelaNiveis(){if(!regrasPerfil().admin)return aviso('Somente o Administrador altera os níveis de acesso.',true);
+  let L=JSON.parse(JSON.stringify(niveisAcesso()));const US=all('user').filter(u=>!u.excluido);
+  const OP={def:[['L','Lança e edita'],['C','Só consulta'],['S','Sem acesso']],valores:[['L','Vê'],['S','Não vê']],excluir:[['L','Qualquer lançamento'],['C','Só o próprio, no dia'],['S','Não exclui']]};
+  const COR={L:'#d9f2e3',C:'#fff3c4',S:'#fbdada'};
+  const cel=(n,k)=>{const o=OP[k]||OP.def,v=n.perm[k]||'S';if(n.id==='admin')return '<td style="text-align:center;color:#2e7d4f;font-size:12px">Total</td>';
+    return '<td><select data-n="'+n.id+'" data-k="'+k+'" style="width:100%;min-width:98px;background:'+COR[v]+';border:1px solid #c9d3dc;border-radius:6px;padding:4px;font-size:12px">'+o.map(([a,t])=>'<option value="'+a+'"'+(a===v?' selected':'')+'>'+t+'</option>').join('')+'</select></td>'};
+  const pinta=()=>{let ar='';j.el.querySelector('#nvt').innerHTML='<table class="t" style="font-size:13px"><thead><tr><th style="min-width:200px;position:sticky;left:0;background:#eef2f5;z-index:2">Tela ou permissão</th>'+L.map(n=>'<th style="text-align:center">'+esc(n.nome)+'<br><small style="font-weight:400">'+esc(n.quem)+' · '+US.filter(u=>nivelDe(u)===n.id).length+' pessoa(s)</small></th>').join('')+'</tr></thead><tbody>'+
+     PERM.map(([a,k,t])=>{const h=a!==ar?'<tr><td colspan="'+(L.length+1)+'" style="background:#0c4761;color:#fff;font-weight:600">'+esc(a)+'</td></tr>':'';ar=a;return h+'<tr><td>'+esc(t)+'</td>'+L.map(n=>cel(n,k)).join('')+'</tr>'}).join('')+
+     '<tr><td>Editar lançamentos dos manejos até (dias; vazio = sem limite)</td>'+L.map(n=>n.id==='admin'?'<td style="text-align:center;color:#2e7d4f;font-size:12px">Sem limite</td>':'<td><input data-nd="'+n.id+'" inputmode="numeric" value="'+(n.editarDias??'')+'" style="width:100%;border:1px solid #c9d3dc;border-radius:6px;padding:4px"></td>').join('')+'</tr></tbody></table>';
+    j.el.querySelectorAll('select[data-n]').forEach(x=>x.onchange=()=>{L.find(n=>n.id===x.dataset.n).perm[x.dataset.k]=x.value;x.style.background=COR[x.value]});
+    j.el.querySelectorAll('[data-nd]').forEach(x=>x.oninput=()=>{const v=x.value.trim();L.find(n=>n.id===x.dataset.nd).editarDias=v===''?null:Math.max(0,Math.round(num(v)))})};
+  const j=janela('Níveis de acesso','<p style="margin-top:0">Cada colaborador recebe um nível no cadastro. Altere aqui o que cada nível pode fazer; vale para todos os colaboradores daquele nível. O Administrador tem acesso total.</p><div class="tw" id="nvt" style="max-height:62vh;overflow:auto"></div>',
+    {larga:1,botoes:[{t:'Restaurar padrão',c:'sec',fn:()=>confirmar('Voltar todos os níveis para o padrão sugerido?',()=>{L=JSON.parse(JSON.stringify(NIVEIS_PADRAO));pinta()})},{t:'Cancelar',c:'cin',fn:f=>f()},
+      {t:'Salvar',c:'ok',fn:async f=>{try{await salvar('config',{_id:'niveis',niveis:L.map(n=>({id:n.id,perm:n.perm,editarDias:n.editarDias}))});_pfC.t=0;f();aviso('Níveis de acesso atualizados.');NAV.re()}catch(e){aviso(e.message,true)}}}]});
+  pinta()}
 function infoColab(u){const it=(r,v)=>'<div style="margin-bottom:6px"><small style="color:#556">'+r+'</small><div style="color:#ff6c00">'+esc(v||'-')+'</div></div>';
-  janela('Colaborador','<div class="caixa">'+it('Nome',u.nome)+it('Telefone',u.telefone)+it('Email',u.email)+it('Tipo de perfil',(u.os_tipo_usuario||[]).join(', '))+it('Permissões',(u.permissoes||['Editar','Deletar']).join(', '))+((u.paginas_extras||[]).length?it('Páginas extras',u.paginas_extras.join(', ')):'')+'</div>',{peq:1})}
+  janela('Colaborador','<div class="caixa">'+it('Nome',u.nome)+it('Telefone',u.telefone)+it('Email',u.email)+it('Tipo de perfil',(u.os_tipo_usuario||[]).join(', '))+it('Nível de acesso',nomeNivel(nivelDe(u)))+((u.paginas_extras||[]).length?it('Páginas extras',u.paginas_extras.join(', ')):'')+'</div>',{peq:1})}
 function editarColab(u){const novo=!u._id;const perm=new Set(u.permissoes||['Editar','Deletar']),pe=new Set(u.paginas_extras||[]);const v=k=>esc(u[k]||'');
-  const j=janela(novo?'Novo colaborador':'Editar informações','<div class="form"><div class="f s12"><label>Nome*</label><input id="ecn" value="'+v('nome')+'"></div><div class="f s6"><label>Email</label><input id="ece" value="'+v('email')+'"></div><div class="f s6"><label>Telefone</label><input id="ect" value="'+v('telefone')+'"></div><div class="f s6"><label>Tipo de perfil*</label>'+selHtml('ecp',TIPOS_US.map(t=>({v:t,t})),(u.os_tipo_usuario||[])[0]||'','Escolha o tipo de perfil')+'</div><div class="f s6"><label>Permissões dos manejos</label>'+['Editar','Deletar'].map(x=>'<label class="chk" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-pm="'+x+'" style="width:auto"'+(perm.has(x)?' checked':'')+'> '+x+'</label>').join('')+'</div><div class="f s12"><label>Páginas extras</label>'+PAG_EXTRAS.map(x=>'<label class="chk" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-px="'+esc(x)+'" style="width:auto"'+(pe.has(x)?' checked':'')+'> '+esc(x)+'</label>').join('')+'</div></div>',
-   {botoes:[{t:'Próximo passo',c:'ok',fn:f=>{const g=id=>j.el.querySelector(id).value.trim();const d={nome:g('#ecn'),email:g('#ece'),telefone:g('#ect'),tipo:g('#ecp'),perm:[...j.el.querySelectorAll('[data-pm]:checked')].map(x=>x.dataset.pm),pe:[...j.el.querySelectorAll('[data-px]:checked')].map(x=>x.dataset.px)};
-     if(!d.nome||!d.tipo)return aviso('Informe o nome e o tipo de perfil.',true);
-     const c=janela('Confirmar dados','<div class="caixa">Nome colaborador: <b style="color:#ff6c00">'+esc(d.nome)+'</b><br>Tipo usuário: <b style="color:#ff6c00">'+esc(d.tipo)+'</b><br>Email: <b style="color:#ff6c00">'+esc(d.email||'-')+'</b><br>Telefone: <b style="color:#ff6c00">'+esc(d.telefone||'-')+'</b></div><label class="chk"><input type="checkbox" id="ccf" style="width:auto"> Confirmo que as informações acima estão corretas.</label>',{peq:1,botoes:[{t:'Voltar',c:'branco',fn:ff=>ff()},{t:'Confirmar',c:'ok',fn:async ff=>{if(!c.el.querySelector('#ccf').checked)return aviso('Marque a confirmação.',true);Object.assign(u,{nome:d.nome,email:d.email,telefone:d.telefone,os_tipo_usuario:[d.tipo],permissoes:d.perm,paginas_extras:d.pe,ativo:true});await salvar('user',u);ff();f();aviso(novo?'Colaborador cadastrado.':'Colaborador atualizado.');NAV.re()}}]})}}]})}
+  const j=janela(novo?'Novo colaborador':'Editar informações','<div class="form"><div class="f s12"><label>Nome*</label><input id="ecn" value="'+v('nome')+'"></div><div class="f s6"><label>Email</label><input id="ece" value="'+v('email')+'"></div><div class="f s6"><label>Telefone</label><input id="ect" value="'+v('telefone')+'"></div><div class="f s6"><label>Tipo de perfil*</label>'+selHtml('ecp',TIPOS_US.map(t=>({v:t,t})),(u.os_tipo_usuario||[])[0]||'','Escolha o tipo de perfil')+'</div><div class="f s6"><label>Nível de acesso*</label>'+selHtml('ecn2',niveisAcesso().map(n=>({v:n.id,t:n.nome+' — '+n.quem})),u._id?nivelDe(u):'','Escolha o nível')+'</div><div class="f s12"><label>Páginas extras</label>'+PAG_EXTRAS.map(x=>'<label class="chk" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-px="'+esc(x)+'" style="width:auto"'+(pe.has(x)?' checked':'')+'> '+esc(x)+'</label>').join('')+'</div></div>',
+   {botoes:[{t:'Próximo passo',c:'ok',fn:f=>{const g=id=>j.el.querySelector(id).value.trim();const d={nome:g('#ecn'),email:g('#ece'),telefone:g('#ect'),tipo:g('#ecp'),nivel:g('#ecn2'),pe:[...j.el.querySelectorAll('[data-px]:checked')].map(x=>x.dataset.px)};
+     if(!d.nome||!d.tipo||!d.nivel)return aviso('Informe o nome, o tipo de perfil e o nível de acesso.',true);
+     const c=janela('Confirmar dados','<div class="caixa">Nome colaborador: <b style="color:#ff6c00">'+esc(d.nome)+'</b><br>Tipo usuário: <b style="color:#ff6c00">'+esc(d.tipo)+'</b><br>Nível de acesso: <b style="color:#ff6c00">'+esc(nomeNivel(d.nivel))+'</b><br>Email: <b style="color:#ff6c00">'+esc(d.email||'-')+'</b><br>Telefone: <b style="color:#ff6c00">'+esc(d.telefone||'-')+'</b></div><label class="chk"><input type="checkbox" id="ccf" style="width:auto"> Confirmo que as informações acima estão corretas.</label>',{peq:1,botoes:[{t:'Voltar',c:'branco',fn:ff=>ff()},{t:'Confirmar',c:'ok',fn:async ff=>{if(!c.el.querySelector('#ccf').checked)return aviso('Marque a confirmação.',true);Object.assign(u,{nome:d.nome,email:d.email,telefone:d.telefone,os_tipo_usuario:[d.tipo],nivel_acesso:d.nivel,paginas_extras:d.pe,ativo:true});await salvar('user',u);ff();f();aviso(novo?'Colaborador cadastrado.':'Colaborador atualizado.');NAV.re()}}]})}}]})}
 function telaParametros(el){const p=all('parametrosanaliseagua')[0]||{_id:'par'};el.innerHTML='<div class="caixa"><h3>Faixas aceitáveis da análise de água</h3><div id="fp"></div><div style="margin-top:12px;text-align:right"><button class="btn" id="sv">Salvar</button></div></div>';
   const F=formulario(el.querySelector('#fp'),PAR_AGUA.flatMap(([k,t,u,f])=>[{k:f+'_min',r:t+' mínimo'+(u?' ('+u+')':''),t:'num',v:p[f+'_min'],s:'s3'},{k:f+'_max',r:t+' máximo'+(u?' ('+u+')':''),t:'num',v:p[f+'_max'],s:'s3'}]));
   el.querySelector('#sv').onclick=async()=>{Object.assign(p,F.dados());await salvar('parametrosanaliseagua',p);aviso('Parâmetros atualizados.')}}
