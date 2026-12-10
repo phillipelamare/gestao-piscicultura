@@ -1287,7 +1287,10 @@ function janela(titulo,html,{peq,botoes,larga}={}){
     botoes.slice().sort((x,y)=>ordem(x.t)-ordem(y.t)).forEach(b=>{const x=document.createElement('button');
       const c=b.t==='Excluir'?'er':b.t==='Cancelar'?'branco':/^(Salvar|Confirmar|Entrar|Gerar)$/.test(b.t)?'ok':(b.c||'');
       x.className='btn '+c;x.textContent=b.t;x.onclick=()=>b.fn(fechar);r.appendChild(x)})}
-  ativarCampos(f);return {el:f.querySelector('.jc'),fechar,raiz:f};
+  ativarCampos(f);
+  /* teclado (10/12): ao abrir uma janela o foco vai para o primeiro campo; sem campos, para o botão principal — Tab e Enter funcionam sem mouse */
+  setTimeout(()=>{if(!document.body.contains(f)||f.contains(document.activeElement))return;const c=f.querySelector('.jc input:not([type=hidden]):not([disabled]):not([readonly]),.jc select:not([disabled]),.jc textarea');if(c&&!touch)return c.focus();const b=f.querySelector('.jr .btn.ok')||f.querySelector('.jr .btn:last-child');b&&b.focus()},60);
+  return {el:f.querySelector('.jc'),fechar,raiz:f};
 }
 function confirmar(msg,fn,{sim='Excluir',cls='er'}={}){janela('Confirmação','<div class="msg">'+msg+'</div>',{peq:1,botoes:[{t:'Cancelar',c:'ok',fn:f=>f()},{t:sim,c:cls,fn:f=>{f();fn()}}]})}
 function info(msg,tit='Aviso'){janela(tit,'<div class="msg">'+msg+'</div>',{peq:1,botoes:[{t:'OK',fn:f=>f()}]})}
@@ -4440,7 +4443,10 @@ function vdEscolheClasse(ok){const c=vdCad(),P=vdAtivos(c.produtos);let pid=P.le
   const j=janela('Peixe e classificação','<div id="vcp" class="vd-chips"></div><div id="vcc" style="margin-top:10px"></div>',{peq:1,botoes:[{t:'Fechar',fn:f=>f()}]});
   const pinta=()=>{j.el.querySelector('#vcp').innerHTML=P.map(p=>'<button class="btn sec'+(p.id===pid?' on':'')+'" data-p="'+esc(p.id)+'">'+esc(p.nome)+'</button>').join('')||'<div class="vazio">Nenhum peixe cadastrado (Venda direta › Peixes e preços).</div>';
     const cs=vdAtivos(c.classes).filter(x=>x.produtoId===pid);j.el.querySelector('#vcc').innerHTML=!pid?'':cs.length?'<label>Classificação</label><div class="vd-chips" style="display:grid;grid-template-columns:repeat(2,1fr)">'+cs.map(x=>'<button class="btn sec" data-c="'+esc(x.id)+'">'+esc(x.nome)+(x.preco?'<br><small>ref. '+rs(x.preco)+'/kg</small>':'')+'</button>').join('')+'</div>':'<div class="vazio">Sem classificação para este peixe.</div>';
-    j.el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pid=b.dataset.p;pinta()});j.el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{j.fechar();ok(vdPor(c.classes,b.dataset.c))})};pinta()}
+    j.el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{pid=b.dataset.p;pinta();setTimeout(()=>{const x=j.el.querySelector('[data-c]');x&&x.focus()},20)});j.el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{j.fechar();ok(vdPor(c.classes,b.dataset.c))})};pinta();
+  /* teclado (10/12): foco já no primeiro botão; setas andam entre os botões, Enter escolhe */
+  setTimeout(()=>{const x=j.el.querySelector(pid?'[data-c]':'[data-p]');x&&x.focus()},40);
+  j.el.addEventListener('keydown',e=>{if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(e.key))return;const bs=[...j.el.querySelectorAll('[data-p],[data-c]')],i=bs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();const d=(e.key==='ArrowRight'||e.key==='ArrowDown')?1:-1;const n=bs[(i+d+bs.length)%bs.length];n&&n.focus()})}
 /* ---------- cliente ---------- */
 function vdFormCliente(c0,ok){const cad=vdCad(),n=!c0,c=n?{prazo:cad.params.prazo,cliente:true,limite:0}:JSON.parse(JSON.stringify(c0));
   const prox=Math.max(0,...cad.clientes.map(x=>+x.cod||0))+1,cls=vdAtivos(cad.classes).map(x=>{const p=vdPor(cad.produtos,x.produtoId);return {v:x.id,t:(p?p.nome+' — ':'')+x.nome}});
@@ -4478,7 +4484,7 @@ function comboBusca(sel,cfg){cfg=cfg||{};if(!sel||sel._cb)return;sel._cb=1;sel.s
   const esc_=o=>{ls.style.display='none';if(!o)return;inp.value=o.text;if(sel.value!==o.value){sel.value=o.value;sel.dispatchEvent(new Event('change'))}};
   inp.oninput=()=>pinta(inp.value);inp.onfocus=()=>{inp.select();pinta('')};
   inp.onblur=()=>setTimeout(()=>{ls.style.display='none';atual()},120);
-  inp.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();if(ls.style.display==='none')pinta(inp.value);else{ix=Math.min(L.length-1,ix+1);marca()}}else if(e.key==='ArrowUp'){e.preventDefault();ix=Math.max(0,ix-1);marca()}else if(e.key==='Enter'){e.preventDefault();if(ix>=0)esc_(L[ix])}else if(e.key==='Escape'){ls.style.display='none';atual();inp.blur()}};
+  inp.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();if(ls.style.display==='none')pinta(inp.value);else{ix=Math.min(L.length-1,ix+1);marca()}}else if(e.key==='ArrowUp'){e.preventDefault();ix=Math.max(0,ix-1);marca()}else if(e.key==='Enter'){e.preventDefault();if(ix>=0&&ls.style.display!=='none')esc_(L[ix]);else if(cfg.enter)cfg.enter()}else if(e.key==='Tab'&&ls.style.display!=='none'&&ix>=0&&inp.value.trim()){esc_(L[ix])}else if(e.key==='Escape'){ls.style.display='none';atual();inp.blur()}};
   bt.onmousedown=e=>{e.preventDefault();if(ls.style.display==='block'){ls.style.display='none';return}inp.focus();pinta('')}}
 function vdChecaInad(c,ok){const p=vdPosicao(c.id),P=vdCad().params;if(!P.alerta||p.vencido<=0)return ok();
   janela('Cliente com título vencido','<div class="caixa"><b>'+esc(vdNomeCli(c))+'</b><br>Vencido: <b style="color:#c0392b">'+rs(p.vencido)+'</b> · maior atraso '+p.maiorAtraso+' dias · total em aberto '+rs(p.aberto)+'</div>'+
@@ -4498,30 +4504,40 @@ function telaVdVender(el){cssVd();const cad=vdCad();
   h+='</div>';
   if(c){h+='<div class="caixa"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Peixes e pesadas</h3><button class="btn" id="vvin">+ Peixe / classe</button></div><div style="margin-top:8px">'+
       (V.itens.map((i,ix)=>{const neg=c.precos&&c.precos[i.classeId]!=null,cl=vdPor(cad.classes,i.classeId);return '<div class="vd-it'+(ix===V.ia?' at':'')+'"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>'+esc(i.produto)+' — '+esc(i.classe)+'</b><br><small style="color:#667">'+(neg?'Preço negociado com o cliente: '+rs(c.precos[i.classeId]):'Sem preço negociado'+(cl&&cl.preco?' · ref. '+rs(cl.preco):''))+'</small></div><button class="btn pq er" data-xi="'+ix+'">✕</button></div>'+
-        '<div class="form" style="margin-top:6px"><div class="f s3"><label>Preço (R$/kg)</label><input inputmode="decimal" data-pr="'+ix+'" value="'+(i.preco?nf(i.preco,2):'')+'" placeholder="0,00"></div>'+(ix===V.ia?'<div class="f s6"><label>Peso da pesada (kg)</label><input class="vd-big" id="vvpe" inputmode="decimal" autocomplete="off" placeholder="Peso (kg) + Enter"></div><div class="f s3" style="align-self:end"><button class="btn ok" id="vvpa" style="width:100%;min-height:46px">+ Pesada</button></div>':'<div class="f s6" style="align-self:end"><button class="btn sec" data-si="'+ix+'">⚖️ Lançar pesadas neste item</button></div>')+'</div>'+
+        '<div class="form" style="margin-top:6px"><div class="f s3"><label>Preço (R$/kg)</label><input inputmode="decimal" data-pr="'+ix+'" value="'+(i.preco?nf(i.preco,2):'')+'" placeholder="0,00"></div>'+(ix===V.ia?'<div class="f s6"><label>Peso da pesada (kg)</label><input class="vd-big" id="vvpe" inputmode="decimal" enterkeyhint="enter" autocomplete="off" placeholder="Peso (kg) + Enter · vazio + Enter = próximo"></div><div class="f s3" style="align-self:end"><button class="btn ok" id="vvpa" style="width:100%;min-height:46px">+ Pesada</button></div>':'<div class="f s6" style="align-self:end"><button class="btn sec" data-si="'+ix+'">⚖️ Lançar pesadas neste item</button></div>')+'</div>'+
         ((i.pesadas||[]).length?'<div class="vd-pes">'+i.pesadas.map((p,pj)=>'<button data-pe="'+ix+':'+pj+'"><i>'+(pj+1)+'</i>'+vdKg(p)+'</button>').join('')+'</div>':'<div class="msg">Nenhuma pesada ainda.</div>')+
         '<div style="display:flex;justify-content:space-between;border-top:1px dashed #dde;padding-top:6px;margin-top:4px"><span>'+(i.pesadas||[]).length+' pesada(s) · <b>'+vdKg(vdPesoIt(i))+' kg</b></span><b>'+rs(vdValIt(i))+'</b></div></div>'}).join('')||'<div class="vazio">Adicione o peixe e a classificação.</div>')+'</div></div>';
     h+='<div class="caixa"><h3 style="margin-top:0">Pagamento</h3><div class="vd-chips">'+VD_COND.map(x=>'<button class="btn sec'+(V.cond===x?' on':'')+'" data-co="'+x+'">'+x+'</button>').join('')+'</div>'+(V.cond!=='A PRAZO'?'<label class="chk" style="margin-top:8px"><input type="checkbox" id="vvrc"'+(V.recebido?' checked':'')+'> Já recebido agora (a venda entra quitada)</label>':'')+
       '<div class="form" style="margin-top:8px"><div class="f s3"><label>Vencimento</label><input type="date" id="vvve" value="'+V.venc+'"></div><div class="f s3"><label>Nº nota (opcional)</label><input id="vvnf" value="'+esc(V.nf)+'"></div><div class="f s6"><label>Observação</label><input id="vvob" value="'+esc(V.obs)+'"></div></div><div class="msg">Vencimento automático: data da venda + prazo do cliente ('+(c.prazo||0)+' dias).</div></div>';
     h+='<div class="vd-tot"><div><small>Peso total</small><b>'+vdKg(vdPeso(V))+' kg</b></div><div style="text-align:right"><small>Valor da venda</small><b>'+rs(vdValor(V))+'</b></div></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn branco" id="vvcx">Cancelar</button><button class="btn ok" id="vvgr" style="min-width:220px">✔ GRAVAR VENDA</button></div>'}
-  el.innerHTML=h+'<i data-nore hidden></i>';const g=s=>el.querySelector(s),re=()=>{vdRascV();telaVdVender(el)},foco=()=>setTimeout(()=>{const i=g('#vvpe');i&&i.focus()},30);
+  el.innerHTML=h+'<i data-nore hidden></i>';const g=s=>el.querySelector(s),
+    /* teclado (10/12): ao redesenhar a tela o foco volta ao campo/botão onde estava (ou ao indicado), em vez de pular sempre para a pesada */
+    chaveFoco=a=>{if(!a||!el.contains(a))return null;if(a.id)return '#'+a.id;for(const k of ['pr','co','si','xi'])if(a.dataset&&a.dataset[k]!=null)return '[data-'+k+'="'+a.dataset[k]+'"]';return null},
+    re=(alvo)=>{telaVdVender.foco=alvo||chaveFoco(document.activeElement);vdRascV();telaVdVender(el)},foco=()=>setTimeout(()=>{const i=g('#vvpe');i&&i.focus()},30);
+  g('#vvd').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const x=el.querySelector('.cbx input');x&&x.focus()}};
   g('#vvd').onchange=e=>{if(!e.target.value)return;V.data=e.target.value;if(V.vencManual&&V.venc<V.data)V.venc=V.data;re()};
   comboBusca(g('#vvc'),{ph:'Digite o nome do cliente…',sub:id=>{const x=vdPor(cad.clientes,id);return x?[x.bairro,x.cidade].filter(Boolean).join(' · '):''}});
   g('#vvc').onchange=e=>{const nc=vdPor(cad.clientes,e.target.value);if(!nc){V.cliId='';return re()}vdChecaInad(nc,()=>{V.cliId=nc.id;V.vencManual=false;V.itens.forEach(i=>{if(nc.precos&&nc.precos[i.classeId]!=null)i.preco=nc.precos[i.classeId];else{const cl=vdPor(cad.classes,i.classeId);i.preco=Number(cl&&cl.preco||0)}});re();if(!V.itens.length)vdItemNovo(nc.preferido)});g('#vvc').value=V.cliId};
   g('#vvcn').onclick=()=>vdFormCliente(null,nc=>{V.cliId=nc.id;V.vencManual=false;re();if(!V.itens.length)vdItemNovo(nc.preferido)});
   function vdItemNovo(pref){const clp=pref&&vdPor(vdAtivos(cad.classes),pref);(clp?(f=>f(clp)):vdEscolheClasse)(cl=>{const cc=vdPor(vdCad().clientes,V.cliId),p=vdPor(cad.produtos,cl.produtoId);const ja=V.itens.findIndex(i=>i.classeId===cl.id);if(ja>=0){V.ia=ja;re();return foco()}
     V.itens.push({id:uid(),classeId:cl.id,produtoId:cl.produtoId,produto:p?p.nome:'',classe:cl.nome,preco:(cc&&cc.precos&&cc.precos[cl.id]!=null)?cc.precos[cl.id]:Number(cl.preco||0),pesadas:[]});V.ia=V.itens.length-1;re();foco()})}
-  if(!c)return;
+  if(!c){setTimeout(()=>{const x=el.querySelector('.cbx input');if(x&&!telaVdVender.semFoco)x.focus()},40);return}
   g('#vvin').onclick=vdItemNovo;
   el.querySelectorAll('[data-xi]').forEach(b=>b.onclick=()=>{const ix=+b.dataset.xi,i=V.itens[ix],tira=()=>{V.itens.splice(ix,1);V.ia=Math.min(V.ia,V.itens.length-1);re()};(i.pesadas||[]).length?confirmar('Remover '+esc(i.produto+' — '+i.classe)+' e suas '+i.pesadas.length+' pesada(s)?',tira,{sim:'Remover'}):tira()});
   el.querySelectorAll('[data-si]').forEach(b=>b.onclick=()=>{V.ia=+b.dataset.si;re();foco()});
-  el.querySelectorAll('[data-pr]').forEach(i=>i.onchange=()=>{V.itens[+i.dataset.pr].preco=num(i.value)||0;re()});
+  el.querySelectorAll('[data-pr]').forEach(i=>i.onchange=()=>{V.itens[+i.dataset.pr].preco=num(i.value)||0;setTimeout(()=>re(),0)});
   const addP=()=>{const i=g('#vvpe');const n=num(i.value);if(!(n>0)){aviso('Digite o peso da pesada.',true);return i.focus()}if(n>3000)return aviso('Peso muito alto — confira.',true);V.itens[V.ia].pesadas.push(vdR3(n));re();foco()};
-  if(g('#vvpa')){g('#vvpa').onclick=addP;g('#vvpe').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addP()}};foco()}
+  if(g('#vvpa')){g('#vvpa').onclick=addP;g('#vvpe').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(String(e.target.value).trim()==='')return g('#vvin').focus();addP()}}}
+  /* Enter avança: data → cliente; preço → pesada; vencimento → nº nota → observação → GRAVAR; Ctrl+Enter grava de qualquer campo */
+  const prox=(sel,alvo)=>{const x=g(sel);if(x)x.onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();const t=typeof alvo==='function'?alvo():g(alvo);t&&t.focus()}}};
+  el.querySelectorAll('[data-pr]').forEach(i=>{i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();V.itens[+i.dataset.pr].preco=num(i.value)||0;V.ia=+i.dataset.pr;re('#vvpe')}}});
+  prox('#vvve','#vvnf');prox('#vvnf','#vvob');prox('#vvob','#vvgr');
+  el.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();g('#vvgr')&&g('#vvgr').click()}};
+  {const f=telaVdVender.foco;telaVdVender.foco=null;setTimeout(()=>{const t=(f&&g(f))||g('#vvpe');t&&t.focus()},30)}
   el.querySelectorAll('[data-pe]').forEach(b=>b.onclick=()=>{const[ix,pj]=b.dataset.pe.split(':').map(Number),it=V.itens[ix];const j=janela('Pesada '+(pj+1)+' — '+it.produto+' '+it.classe,'<div class="f"><label>Peso (kg)</label><input class="vd-big" id="vpj" inputmode="decimal" value="'+nf(it.pesadas[pj],3)+'"></div>',{peq:1,botoes:[{t:'Excluir',fn:f=>{it.pesadas.splice(pj,1);f();re()}},{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:f=>{const n=num(j.el.querySelector('#vpj').value);if(!(n>0))return aviso('Peso inválido.',true);it.pesadas[pj]=vdR3(n);f();re()}}]});setTimeout(()=>{const i=j.el.querySelector('#vpj');i.focus();i.select()},60)});
-  el.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>{V.cond=b.dataset.co;if(V.cond!=='A PRAZO')V.recebido=true;re()});
+  el.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>{V.cond=b.dataset.co;if(V.cond!=='A PRAZO')V.recebido=true;re('[data-co="'+b.dataset.co+'"]')});
   if(g('#vvrc'))g('#vvrc').onchange=e=>{V.recebido=e.target.checked;vdRascV()};
-  g('#vvve').onchange=e=>{V.venc=e.target.value&&e.target.value>=V.data?e.target.value:V.data;V.vencManual=true;re()};
+  g('#vvve').onchange=e=>{V.venc=e.target.value&&e.target.value>=V.data?e.target.value:V.data;V.vencManual=true;setTimeout(()=>re(),0)};
   g('#vvnf').oninput=e=>{V.nf=e.target.value;vdRascV()};g('#vvob').oninput=e=>{V.obs=e.target.value;vdRascV()};
   g('#vvcx').onclick=()=>confirmar(V.editId?'Cancelar a edição?':'Cancelar esta venda?',()=>{ls.set('gp_vd_rascV',null);VDV=null;V.editId?NAV.voltar():telaVdVender(el)},{sim:'Sim, cancelar'});
   g('#vvgr').onclick=()=>vdGravarVenda(el)}
@@ -4538,10 +4554,10 @@ function vdGravarVenda(el){const V=VDV,cad=vdCad(),c=vdPor(cad.clientes,V.cliId)
     const rv=vdL('receb').find(p=>p.vendaId===v.id);
     if(V.cond!=='A PRAZO'&&V.recebido)vdSalva('receb',Object.assign({},rv||{},{id:rv?rv.id:'rc-'+uid(),data:v.data,clienteId:c.id,cliente:c.nome,valor:v.valor,forma:V.cond,doc:v.nf,obs:'Pago na venda',vendaId:v.id,vendedor:v.vendedor}),!rv);else if(rv)vdApaga('receb',rv.id);
     ls.set('gp_vd_rascV',null);const editou=!!ant;VDV=null;vdNumerar();
-    janela(editou?'Venda alterada':'Venda gravada','<div class="caixa">Cliente: <b>'+esc(v.cliente)+'</b><br>Peso: <b>'+vdKg(v.peso)+' kg</b> · Valor: <b>'+rs(v.valor)+'</b><br>Vencimento: <b>'+df(v.venc)+'</b> · '+esc(v.cond)+'</div><p class="msg">'+(v.num?esc(vdNum(v)):'O número do título é gerado assim que a venda chega ao banco.')+'</p>',
-      {peq:1,botoes:[{t:'Gerar nota (PDF, foto ou imprimir)',c:'sec',fn:()=>vdNotaOpcoes(get('vd_vendas',v.id)||v)},{t:editou?'Voltar':'Nova venda',c:'ok',fn:f=>{f();editou?NAV.voltar():NAV.re()}}]});if(!editou)NAV.re()};
+    const jvg=janela(editou?'Venda alterada':'Venda gravada','<div class="caixa">Cliente: <b>'+esc(v.cliente)+'</b><br>Peso: <b>'+vdKg(v.peso)+' kg</b> · Valor: <b>'+rs(v.valor)+'</b><br>Vencimento: <b>'+df(v.venc)+'</b> · '+esc(v.cond)+'</div><p class="msg">'+(v.num?esc(vdNum(v)):'O número do título é gerado assim que a venda chega ao banco.')+'</p>',
+      {peq:1,botoes:[{t:'Gerar nota (PDF, foto ou imprimir)',c:'sec',fn:()=>vdNotaOpcoes(get('vd_vendas',v.id)||v)},{t:editou?'Voltar':'Nova venda',c:'ok',fn:f=>{f();editou?NAV.voltar():NAV.re()}}]});if(!editou)NAV.re();setTimeout(()=>{const b=jvg.raiz.querySelector('.jr .btn.ok');b&&b.focus()},120)};
   if(div.length)janela('Preço diferente do negociado','<div class="tw"><table class="t"><thead><tr><th>Item</th><th class="n">Negociado</th><th class="n">Nesta venda</th></tr></thead><tbody>'+div.map(i=>'<tr><td>'+esc(i.produto+' '+i.classe)+'</td><td class="n">'+(c.precos&&c.precos[i.classeId]!=null?rs(c.precos[i.classeId]):'—')+'</td><td class="n"><b>'+rs(i.preco)+'</b></td></tr>').join('')+'</tbody></table></div><p class="msg">O preço fica gravado nesta venda e não muda com renegociações futuras.</p>',
-    {botoes:[{t:'Voltar e corrigir',fn:f=>f()},{t:'Gravar só nesta venda',c:'sec',fn:f=>{f();vai(false)}},{t:'Gravar e salvar como preço do cliente',c:'ok',fn:f=>{f();vai(true)}}]});else vai(false)}
+    {botoes:[{t:'Voltar e corrigir',fn:f=>f()},{t:'Gravar e salvar como preço do cliente',c:'sec',fn:f=>{f();vai(true)}},{t:'Gravar só nesta venda',c:'ok',fn:f=>{f();vai(false)}}]});else vai(false)}
 /* nota de venda (10/12): layout FJK (logo e cores), pesadas listadas uma a uma; imprimir, PDF ou imagem */
 const FJK_COR={az:'#0b4f8a',az2:'#0e64ad',esc:'#0c3a63',lima:'#b8cc2e',cinza:'#5d6b78',linha:'#dbe4ec',fundo:'#f4f8fb'};
 function vdLogoSrc(){const im=document.querySelector('.logo img');return im?im.src:''}
@@ -4584,7 +4600,7 @@ async function vdNotaArquivo(v,tipo){if(!window.html2canvas)return aviso('Biblio
   }catch(e){aviso('Não foi possível gerar o arquivo: '+e.message,true)}finally{box.remove()}}
 /* pergunta como entregar a nota */
 function vdNotaOpcoes(v,extra){janela('Nota de venda','<p style="margin-top:0">Como deseja gerar a nota de <b>'+esc(v.cliente)+'</b>?</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" data-nt="pdf">📄 PDF</button><button class="btn" data-nt="png">🖼️ Foto (imagem)</button><button class="btn sec" data-nt="imp">🖨️ Imprimir</button></div><p class="msg" style="margin-top:10px">PDF e foto podem ser enviados pelo WhatsApp: no celular abre a tela de compartilhar; no computador o arquivo é baixado.</p>',{peq:1,botoes:[{t:'Fechar',fn:f=>{f();extra&&extra()}}]});
-  const jn=[...document.querySelectorAll('.jan')].pop();jn.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{const t=b.dataset.nt;if(t==='imp')vdImprimeNota(v);else vdNotaArquivo(v,t)})}
+  const jn=[...document.querySelectorAll('.jan')].pop();setTimeout(()=>{const b=jn.querySelector('[data-nt]');b&&b.focus()},40);jn.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{const t=b.dataset.nt;if(t==='imp')vdImprimeNota(v);else vdNotaArquivo(v,t)})}
 function vdEditarVenda(v){if(vdDespFechada(v.data))return aviso('Despesca encerrada — reabra para alterar.',true);
   VDV={editId:v.id,num:v.num,data:v.data,cliId:v.clienteId,itens:(v.itens||[]).map(i=>Object.assign({},i,{id:uid(),pesadas:(i.pesadas||[]).slice()})),ia:0,cond:v.cond||'A PRAZO',venc:v.venc,vencManual:true,recebido:vdL('receb').some(p=>p.vendaId===v.id),nf:v.nf||'',obs:v.obs||''};
   NAV.ir('Editar venda',telaVdVender,'⚖️')}
