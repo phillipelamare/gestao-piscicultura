@@ -3165,19 +3165,28 @@ async function gravarDespesca(C){
 /* ---------- Faturamento do lote despescado (igual ao Meu Pescado) ---------- */
 function faturarDespesca(lv){
   if(!lv)return;const U=ult('fat',{});
-  const C={comp:lv.fk_comprador||U.comp||'',kg:+lv.biomassa||0,un:+lv.populacao||0,total:0,pkg:0,data:d10(lv.data_despesca)||hoje(),desc:'',parc:1,conta:contaPadrao(),receb:d10(lv.data_despesca)||hoje(),st:'',forma:U.forma||'',nf:''};
+  const C={refQ:'kg',refP:'pkg',comp:lv.fk_comprador||U.comp||'',kg:+lv.biomassa||0,un:+lv.populacao||0,total:0,pkg:0,data:d10(lv.data_despesca)||hoje(),desc:'',parc:1,conta:contaPadrao(),receb:d10(lv.data_despesca)||hoje(),st:'',forma:U.forma||'',nf:''};
   const ck=lv.biomassa?(+lv.custo_lote||0)/lv.biomassa:0;
-  assistente('Valor faturado no lote',[
+  const jF=assistente('Valor faturado no lote',[
     {html:C=>'<style>.fatc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px}.fatc>div{border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;border:1px solid}.fatc i{font-style:normal;font-size:24px;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;flex:0 0 42px}.fatc small{display:block;font-size:11.5px;letter-spacing:.4px;text-transform:uppercase;font-weight:600;opacity:.8}.fatc b{display:block;font-size:22px;line-height:1.15;margin-top:2px}.fatc b em{font-style:normal;font-size:14px;font-weight:600;margin-left:3px}.fatc .f1{background:#eaf3fb;border-color:#b9d5ec;color:#0c4761}.fatc .f2{background:#eaf7ef;border-color:#b6e0c4;color:#1d6b3c}.fatc .f3{background:#fff4ea;border-color:#f5cfa9;color:#b34700}@media(max-width:600px){.fatc{grid-template-columns:1fr}}</style>'+
        '<p style="margin:0 0 8px;font-size:16px;color:#0c4761"><b>'+esc(lv.nome_lote)+'</b></p><div class="fatc"><div class="f1"><i>🐟</i><div><small>População disponível</small><b>'+nf(lv.populacao)+'<em>un</em></b></div></div><div class="f2"><i>⚖️</i><div><small>Biomassa atual</small><b>'+nf(lv.biomassa,2)+'<em>kg</em></b></div></div><div class="f3"><i>💰</i><div><small>Custo/kg</small><b>'+rs(ck)+'</b></div></div></div>'+
        '<div class="form"><div class="f s12"><label>Comprador</label><div style="display:flex;gap:6px">'+selHtml('fc',opParc(p=>p.os_tipo_parceiro==='Cliente'||String(p._id)===String(C.comp)),C.comp,'Selecione')+'<button type="button" class="btn sec" id="fnp">+ Novo</button></div></div>'+
-       '<div class="f s6"><label>Biomassa (kg)</label><input id="fk" inputmode="decimal" value="'+nf(C.kg,2)+'"></div><div class="f s6"><label>População (un)</label><input id="fu" inputmode="numeric" value="'+C.un+'"></div>'+
-       '<div class="f s6"><label>Preço total</label><input id="ft" inputmode="decimal" value="'+(C.total?nf(C.total,2):'')+'"></div><div class="f s6"><label>Preço por quilo</label><input id="fp" inputmode="decimal" value="'+(C.pkg?nf(C.pkg,2):'')+'"></div></div>',
+       (()=>{const sw=(k,on,lab)=>'<label style="display:flex;justify-content:space-between;align-items:center">'+lab+'<span class="tgl'+(on?' on':'')+'" data-tg="'+k+'" title="'+(on?'Usado como referência':'Clique para usar como referência')+'"><i></i></span></label>';const ro=on=>on?'':' readonly tabindex="-1" class="calc"';
+        return '<style>.tgl{width:34px;height:18px;border-radius:9px;background:#c9d3dc;position:relative;cursor:pointer;flex:0 0 34px;transition:.15s}.tgl i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px #0003}.tgl.on{background:#0c4761}.tgl.on i{left:18px}</style>'+
+         '<div class="f s6">'+sw('kg',C.refQ==='kg','Biomassa (kg)*')+'<input id="fk" inputmode="decimal"'+ro(C.refQ==='kg')+' value="'+nf(C.kg,2)+'"></div><div class="f s6">'+sw('un',C.refQ==='un','População (un)*')+'<input id="fu" inputmode="numeric"'+ro(C.refQ==='un')+' value="'+C.un+'"></div>'+
+         '<div class="f s6">'+sw('total',C.refP==='total','Preço total*')+'<input id="ft" inputmode="decimal"'+ro(C.refP==='total')+' value="'+(C.total?nf(C.total,2):'')+'"></div><div class="f s6">'+sw('pkg',C.refP==='pkg','Preço por quilo*')+'<input id="fp" inputmode="decimal"'+ro(C.refP==='pkg')+' value="'+(C.pkg?nf(C.pkg,2):'')+'"></div></div>'})(),
      prox:'Próximo passo',
-     init:(b,C)=>{const g=id=>b.querySelector(id);g('#ft').oninput=()=>{const kg=num(g('#fk').value),t=num(g('#ft').value);if(kg>0)g('#fp').value=nf(t/kg,2)};g('#fp').oninput=()=>{const kg=num(g('#fk').value),pk=num(g('#fp').value);g('#ft').value=nf(kg*pk,2)};g('#fk').oninput=()=>{const kg=num(g('#fk').value),pk=num(g('#fp').value);if(pk)g('#ft').value=nf(kg*pk,2)};
+     init:(b,C)=>{const g=id=>b.querySelector(id);const bio=+lv.biometria||(lv.populacao?(+lv.biomassa||0)*1000/lv.populacao:0);
+       /* referência ligada = campo digitado; o outro do par é calculado (igual ao Meu Pescado) */
+       const calc=()=>{let kg=num(g('#fk').value),un=Math.round(num(g('#fu').value));
+         if(C.refQ==='kg'){if(bio>0){un=Math.round(kg*1000/bio);g('#fu').value=un}}else{kg=bio>0?un*bio/1000:kg;g('#fk').value=nf(kg,2)}
+         if(C.refP==='pkg'){const pk=num(g('#fp').value);g('#ft').value=pk?nf(kg*pk,2):''}else{const t=num(g('#ft').value);g('#fp').value=kg>0&&t?nf(t/kg,2):''}};
+       ['#fk','#fu','#ft','#fp'].forEach(id=>g(id).addEventListener('input',calc));
+       b.querySelectorAll('[data-tg]').forEach(t=>t.onclick=e=>{e.preventDefault();const k=t.dataset.tg;C.kg=num(g('#fk').value);C.un=Math.round(num(g('#fu').value));C.total=num(g('#ft').value);C.pkg=num(g('#fp').value);C.comp=g('#fc').value;
+         if(k==='kg'||k==='un')C.refQ=k;else C.refP=k;C._re&&C._re()});
        g('#fnp').onclick=()=>editarParceiro({os_tipo_parceiro:'Cliente',ativo:true})},
      ok:b=>{const g=id=>b.querySelector(id);C.comp=g('#fc').value;C.kg=num(g('#fk').value);C.un=Math.round(num(g('#fu').value));C.total=num(g('#ft').value);C.pkg=C.kg?C.total/C.kg:0;
-       if(!C.comp)return 'Escolha o comprador.';if(!(C.total>0))return 'Informe o preço total ou o preço por quilo.';return true}},
+       if(!C.comp)return 'Escolha o comprador.';if(!(C.kg>0))return 'Informe a biomassa.';if(!(C.total>0))return 'Informe o preço total ou o preço por quilo.';return true}},
     {html:C=>'<div class="form"><div class="f s6"><label>Data da venda</label><input type="date" id="fd" value="'+C.data+'"></div><div class="f s6"><label>Valor total faturado</label><input disabled value="'+rs(C.total)+'"></div><div class="f s12"><label>Descrição</label><textarea id="fdesc">'+esc(C.desc)+'</textarea></div><div class="f s6"><label>Quantidade de parcelas</label><select id="fpc">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(n=>'<option'+(n===C.parc?' selected':'')+'>'+n+'</option>').join('')+'</select></div></div>',
      ok:b=>{C.data=b.querySelector('#fd').value;C.desc=b.querySelector('#fdesc').value;C.parc=+b.querySelector('#fpc').value||1;return C.data?true:'Informe a data da venda.'}},
     {html:C=>'<div class="form"><div class="f s6"><label>Conta bancária</label>'+selHtml('fct',all('conta_bancaria').map(c=>({v:c._id,t:c.nome_conta})),C.conta)+'</div><div class="f s6"><label>Data de recebimento'+(C.parc>1?' (1ª parcela)':'')+'</label><input type="date" id="frc" value="'+C.receb+'"></div>'+
@@ -3186,7 +3195,7 @@ function faturarDespesca(lv){
     {html:C=>'<p><b>'+esc(lv.nome_lote)+'</b></p>'+kv('Valor faturado',rs(C.total))+kv('Data da venda',df(C.data))+kv('Parcelas',C.parc)+kv('Comprador',esc(nomeP(C.comp)))+kv('Conta bancária',esc((get('conta_bancaria',C.conta)||{}).nome_conta||'—'))+kv('Data de recebimento',df(C.receb))+kv('Status da venda',C.st)+kv('Forma de pagamento',C.forma||'-')+kv('Nº da nota fiscal',esc(C.nf)||'-')+kv('Nota fiscal anexada',C.nfArq?esc(C.nfArq.nome):'-')+kv('Descrição',esc(C.desc)||'-')+
        '<p>Você tem certeza que as informações estão corretas?</p><label class="rd"><input type="checkbox" id="fk2"> Tenho certeza de que as informações estão corretas</label>',
      prox:'Confirmar',ok:async b=>{if(!b.querySelector('#fk2').checked)return 'Marque a confirmação.';await gravarFaturamento(lv,C);gUlt('fat',{comp:C.comp,forma:C.forma});NAV.re();return true}}
-  ],C);
+  ],C);C._re=()=>jF.render();
 }
 async function gravarFaturamento(lv,C){
   const anx=C.nfArq?await salvarAnexo(C.nfArq,{ref_tipo:'lotevendidos',ref_id:lv._id,descricao:'Nota fiscal da venda'}):null;
