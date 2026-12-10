@@ -487,7 +487,14 @@ async function atualizarDoBanco(fundo){
     if(!atualizarDoBanco.canal){atualizarDoBanco.canal=1;DB.sb.channel('reg').on('postgres_changes',{event:'*',schema:'public',table:'registros'},p=>{const r=p.new;if(!r||!DB.m[r.tipo])return;const at=get(r.tipo,r.id);
       if(!at||(at['Modified Date']||'')<=(r.dados['Modified Date']||'')){DB.m[r.tipo].set(r.id,Object.assign(r.dados,{_id:r.id,excluido:r.excluido}));if(!document.querySelector('.fundo')&&!document.querySelector('[data-nore]'))NAV.re()}}).subscribe()}
     if(fundo)reabrirComDados();
-  }catch(e){status(false);aviso(navigator.onLine?'Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.':'Sem internet: trabalhando com os dados salvos no aparelho. Os lançamentos serão enviados quando a conexão voltar.',!navigator.onLine?false:true)}
+  }catch(e){
+    /* sessão vencida (09/12): tenta renovar o login uma vez; se não der, pede o login de novo em vez de seguir sem acesso ao banco */
+    const venc=e&&(/jwt|token|401|PGRST30|42501|permission denied/i.test(String(e.message||'')+' '+String(e.code||'')+' '+String(e.status||'')));
+    if(venc&&navigator.onLine&&!atualizarDoBanco.renovou){atualizarDoBanco.renovou=1;let ok=false;
+      try{const r=await DB.sb.auth.refreshSession();ok=!!(r&&r.data&&r.data.session)}catch(x){}
+      if(ok){atualizarDoBanco.ocup=null;setTimeout(()=>atualizarDoBanco(true),50);return}
+      aviso('Sua sessão expirou. Entre novamente com e-mail e senha.',true);try{await DB.sb.auth.signOut({scope:'local'})}catch(x){}try{localStorage.removeItem('gp_auth')}catch(x){}setTimeout(()=>location.reload(),1800);return}
+    status(false);aviso(navigator.onLine?'Não foi possível conectar ao banco. O sistema segue com os dados salvos no aparelho.':'Sem internet: trabalhando com os dados salvos no aparelho. Os lançamentos serão enviados quando a conexão voltar.',!navigator.onLine?false:true)}
   })();
   atualizarDoBanco.ocup=run;try{await run}finally{atualizarDoBanco.ocup=null}
 }
@@ -4591,6 +4598,7 @@ async function exigirLogin(){
   if(!navigator.onLine&&offline())return;
   let data=null;try{data=(await Promise.race([DB.sb.auth.getSession(),new Promise(r=>setTimeout(()=>r({data:null,tempo:1}),8000))])).data}catch(e){}
   if(data&&data.session){DB.email=data.session.user.email;return}
+  if(navigator.onLine&&!data&&salva&&salva.refresh_token){try{const r=await Promise.race([DB.sb.auth.refreshSession({refresh_token:salva.refresh_token}),new Promise(z=>setTimeout(()=>z(null),12000))]);if(r&&r.data&&r.data.session){DB.email=r.data.session.user.email;return}}catch(e){}}
   if((!navigator.onLine||!data)&&offline())return;
   await new Promise(fim=>{
     const o=document.createElement('div');o.id='login';
