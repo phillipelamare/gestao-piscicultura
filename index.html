@@ -473,6 +473,9 @@ async function atualizarDoBanco(fundo){
         const{data,error}=await q;if(error)throw error;
         data.forEach(r=>novo.set(r.id,Object.assign(r.dados,{_id:r.id})));
         if(data.length<pg)break;de+=pg}
+      /* 10/12: entradas de estoque de qualquer data (para "Últ. entrada" e preço médio, como no MP) */
+      if(t==='controleestoque'){de=0;while(true){const{data,error}=await DB.sb.from('registros').select('id,dados,excluido').eq('tipo',t).eq('excluido',false).in('dados->>os_tipo_controle',['Entrada','entradaAjustada']).range(de,de+pg-1);if(error)throw error;
+        data.forEach(r=>{if(!novo.has(r.id))novo.set(r.id,Object.assign(r.dados,{_id:r.id}))});if(data.length<pg)break;de+=pg}}
       return novo};
     /* busca os tipos em paralelo (8 de cada vez), em vez de um por um */
     const res={},fila=TIPOS.slice();await Promise.all(Array.from({length:8},async()=>{while(fila.length){const t=fila.shift();res[t]=await baixa(t)}}));
@@ -3609,14 +3612,19 @@ function calagemModo(modo){
    prox:'Confirmar',ok:async(b,C)=>{if(!b.querySelector('#ck').checked)return 'Marque a confirmação.';await gravarCalagem(C,C.itens());return true}};
   const j=assistente(TIT,modo==='express'?[pDados,pTanques,pProduto,pConf]:[pDados,pProduto,pConf],C);C._re=()=>j.render()}
 async function gravarCalagem(C,itens){const e=itens[0].e,vm=+e.valor_medio||0;let soma=0;
-  for(const x of itens){const v=x.q*vm;soma+=x.q;await salvar('calcario',{data:C.data,fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,fk_estoque:e._id,quantidade:x.q,valor_total:v,fk_responsavel:C.resp||null,observacoes:C.obs||null});x.l.custo_total=(+x.l.custo_total||0)+v;await salvar('lote',x.l)}
-  e.quantidade_total=(+e.quantidade_total||0)-soma;await salvar('estoque',e);
-  await salvar('controleestoque',{data:C.data,fk_estoque:e._id,os_tipo_controle:'Calagem',quantidade_utilizada:soma,valor_unitario:vm,valor_total:soma*vm,quantidade_estoque:e.quantidade_total,fk_usuario:usuario()});
+  /* 10/12: igual ao Meu Pescado — uma movimentação de estoque por tanque (com lote e tanque), ligada ao lançamento; custo = quantidade × preço médio do momento */
+  for(const x of itens){const v=Math.round(x.q*vm*10000)/10000;soma+=x.q;e.quantidade_total=(+e.quantidade_total||0)-x.q;
+    const ce=await salvar('controleestoque',{data:C.data,fk_estoque:e._id,fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,os_tipo_controle:'Calagem',os_unidade:e.os_unidade||null,quantidade_utilizada:x.q,valor_unitario:vm,valor_medio:vm,valor_total:v,quantidade_estoque:e.quantidade_total,saldo_atual_estoque:Math.max(0,e.quantidade_total)*vm,fk_usuario:usuario(),observacao:C.obs||null});
+    await salvar('calcario',{data:C.data,fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,fk_estoque:e._id,quantidade:x.q,valor_total:v,fk_responsavel:C.resp||null,observacoes:C.obs||null,fk_controle_estoque:ce._id});
+    x.l.custo_total=Math.round(((+x.l.custo_total||0)+v)*100)/100;await salvar('lote',x.l)}
+  await salvar('estoque',e);
   aviso('Fertilização/calagem lançada em '+itens.length+' tanque(s): '+nf(soma,2)+' '+unE(e)+'.');NAV.re()}
 async function excluirCalagem(r,depois){confirmar('Excluir a fertilização/calagem de <b>'+df(d10(r.data))+'</b> ('+nf(r.quantidade,2)+' de '+esc(nomeE(r.fk_estoque))+')? A quantidade volta para o estoque e o custo do lote é ajustado.',async()=>{
-  const e=get('estoque',r.fk_estoque),l=get('lote',r.fk_lote),q=+r.quantidade||0,v=+r.valor_total||0;
-  if(e){e.quantidade_total=(+e.quantidade_total||0)+q;await salvar('estoque',e);await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,os_tipo_controle:'Calagem',quantidade_utilizada:-q,valor_unitario:q?v/q:0,valor_total:-v,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),observacao:'Estorno de fertilização/calagem excluída – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
-  if(l){l.custo_total=Math.max(0,(+l.custo_total||0)-v);await salvar('lote',l)}await excluir('calcario',r._id);aviso('Lançamento excluído e estoque ajustado.');depois&&depois();NAV.re()})}
+  const e=get('estoque',r.fk_estoque),l=get('lote',r.fk_lote),q=+r.quantidade||0,v=+r.valor_total||0;const ce=r.fk_controle_estoque&&get('controleestoque',r.fk_controle_estoque);
+  if(e){e.quantidade_total=(+e.quantidade_total||0)+q;await salvar('estoque',e);
+    if(ce)await excluir('controleestoque',ce._id); /* movimentação ligada sai junto, como no MP */
+    else await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,fk_lote:null,os_tipo_controle:'Calagem',quantidade_utilizada:-q,valor_unitario:q?v/q:0,valor_total:-v,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),observacao:'Estorno de fertilização/calagem excluída – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
+  if(l){l.custo_total=Math.max(0,Math.round(((+l.custo_total||0)-v)*100)/100);await salvar('lote',l)}await excluir('calcario',r._id);aviso('Lançamento excluído e estoque ajustado.');depois&&depois();NAV.re()})}
 /* ---------- histórico do tanque (lote atual) ---------- */
 function historicoCalagem(l){
   const j=janela(comTq('Histórico',l),'<div class="form"><div class="f s3"><label>De:</label><input type="date" id="chd"></div><div class="f s3"><label>Até:</label><input type="date" id="cha"></div></div><div class="tw" id="chb" style="max-height:60vh;overflow:auto"></div><div style="margin-top:8px"><button class="btn pdf" id="chp" title="PDF dos marcados (ou de todos)">'+(IC.pdf||'')+'PDF</button> <button class="btn xls" id="chx" title="Excel dos marcados (ou de todos)">'+IC.xls+'Excel</button></div>',{larga:1});
