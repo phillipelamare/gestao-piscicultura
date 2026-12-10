@@ -425,7 +425,8 @@ TIPOS.forEach(t=>DB.m[t]=new Map());
 const all=t=>[...DB.m[t].values()].filter(r=>!r.excluido);
 const get=(t,id)=>id==null?null:DB.m[t].get(String(id))||null;
 async function salvar(t,o){
-  o=Object.assign({},o);if(!o._id)o._id=uid();travaPerfil(t,o);if(!DB.m[t].has(String(o._id))&&!o.criado_por)o.criado_por=meuUsuario()||usuario();
+  o=Object.assign({},o);if(!o._id)o._id=uid();travaPerfil(t,o);
+  if(t==='estoque'){const q=+o.quantidade_total||0;o.valor_total=q>0?Math.round(q*(+o.valor_medio||0)*100)/100:0} /* 10/12: saldo atual (R$) acompanha toda entrada/saída, como no MP */if(!DB.m[t].has(String(o._id))&&!o.criado_por)o.criado_por=meuUsuario()||usuario();
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
   DB.m[t].set(String(o._id),o);
   if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila();cacheDepois()}
@@ -3808,7 +3809,7 @@ const ultEntrada=e=>all('controleestoque').filter(c=>!c.excluido&&String(c.fk_es
 const ativoE=e=>e.ativo!==false;
 const EST_ORDENS=[['Ordem de cadastro',(a,b)=>String(a['Created Date']||'').localeCompare(String(b['Created Date']||''))],['Ordem alfabética',(a,b)=>String(a.nome_estoque).localeCompare(String(b.nome_estoque),'pt')],['Última entrada',(a,b)=>{const x=ultEntrada(a),y=ultEntrada(b);return d10(y?y.data:'').localeCompare(d10(x?x.data:''))}],['Menor estoque',(a,b)=>(+a.quantidade_total||0)-(+b.quantidade_total||0)],['Maior estoque',(a,b)=>(+b.quantidade_total||0)-(+a.quantidade_total||0)]];
 /* situação como etiqueta, igual ao novo Controle de estoque do MP */const icSit=e=>{const s=sit(e);const c=s==='Em estoque'?['#e6f4ea','#2e7d32']:s==='Estoque baixo'?['#fff4d6','#a86b00']:['#fde8ea','#c62828'];return '<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;background:'+c[0]+';color:'+c[1]+';white-space:nowrap">'+s+'</span>'};
-const saldoE=e=>e.valor_total!=null&&e.valor_total!==''&&(+e.quantidade_total||0)>0?+e.valor_total||0:(+e.quantidade_total||0)*(+e.valor_medio||0);
+const saldoE=e=>{const q=+e.quantidade_total||0,c=q*(+e.valor_medio||0);if(q<=0.0005)return 0;const v=+e.valor_total;return v>0&&Math.abs(v-c)<=Math.max(1,c*0.01)?v:c}; /* 10/12: valor_total só vale se coerente com quantidade × preço médio */
 function telaEstoque(el){
   /* decisão de 07/12: como no MP atual, sem a aba Movimentações (o histórico fica no ••• de cada produto) */EST_ABA='p';
   el.innerHTML='<div class="abas" hidden><button class="aba" data-a="p">Produtos</button></div><div id="ec"></div>';const ec=el.querySelector('#ec');
@@ -3875,10 +3876,10 @@ function entradaEstoque(e0){if(regrasPerfil().semCompraEstoque)return aviso('Seu
       g('#ear').onchange=async ev=>{try{C.arq=await lerArquivo(ev.target.files[0])}catch(er){aviso(er.message,true)}}},
     ok:async(b,C)=>{C._le();if(!C.forn)return 'Escolha o fornecedor.';if(!C.conta)return 'Escolha a conta bancária.';
       if(C.parc>1){const v=Math.round((+C.pt||0)/C.parc*100)/100;C.pv=[...Array(C.parc)].map((x,i)=>({v:i===C.parc-1?Math.round(((+C.pt||0)-v*(C.parc-1))*100)/100:v,d:somaDias(C.data,30*i)}));return true}
-      C.pv=[{v:+C.pt,d:C.data}];await gravarEntrada();return true}};
+      C.pv=[{v:+C.pt,d:C.data}];const pg=await perguntaPaga(C.pago,'a entrada',+C.pt);if(pg==null)return false;C.pago=pg;await gravarEntrada();return true}};
   const p3={titulo:'Parcelamento',pular:C=>C.parc<=1,html:C=>cab+'<label>Parcelas</label><div class="form">'+C.pv.map((p,i)=>'<div class="f s6"><input data-pv="'+i+'" inputmode="decimal" value="R$ '+nf(p.v,2)+'"></div><div class="f s6"><input type="date" data-pd="'+i+'" value="'+p.d+'"></div>').join('')+'</div><label class="chk"><input type="checkbox" id="epg" style="width:auto"'+(C.pago?' checked':'')+'> Quero cadastrar a primeira parcela como paga.</label>',prox:'Cadastrar',
     ok:async b=>{b.querySelectorAll('[data-pv]').forEach(i=>C.pv[+i.dataset.pv].v=num(i.value.replace(/R\$\s?/,'')));b.querySelectorAll('[data-pd]').forEach(i=>C.pv[+i.dataset.pd].d=i.value);C.pago=b.querySelector('#epg').checked;
-      const s=C.pv.reduce((a,p)=>a+p.v,0);if(Math.abs(s-(+C.pt||0))>0.05)return 'A soma das parcelas (R$ '+nf(s,2)+') difere do preço total (R$ '+nf(C.pt,2)+').';if(C.pv.some(p=>!p.d))return 'Informe a data de todas as parcelas.';await gravarEntrada();return true}};
+      const s=C.pv.reduce((a,p)=>a+p.v,0);if(Math.abs(s-(+C.pt||0))>0.05)return 'A soma das parcelas (R$ '+nf(s,2)+') difere do preço total (R$ '+nf(C.pt,2)+').';if(C.pv.some(p=>!p.d))return 'Informe a data de todas as parcelas.';const pg=await perguntaPaga(C.pago,'a 1ª parcela',C.pv[0].v);if(pg==null)return false;C.pago=pg;await gravarEntrada();return true}};
   async function gravarEntrada(){const q=qtd(),v=+C.pt||0;
     const q0=Math.max(0,+e.quantidade_total||0),vm0=+e.valor_medio||0;e.valor_medio=(q0*vm0+v)/(q0+q);e.quantidade_total=(+e.quantidade_total||0)+q;e.fk_parceiro=C.forn;await salvar('estoque',e);
     const anexo=C.arq?await salvarAnexo(C.arq,{ref:'nota_estoque'}):null;
@@ -3886,6 +3887,11 @@ function entradaEstoque(e0){if(regrasPerfil().semCompraEstoque)return aviso('Seu
     for(let i=0;i<C.pv.length;i++){const p=C.pv[i],pg=C.pago&&i===0;const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:pg?'Pago':'A pagar',os_categoria:'Despesas variáveis diretas',subcategoria:'Estoque',valor:p.v,descricao:(C.desc||e.nome_estoque)+' - '+nf(q,2)+' '+un+(C.pv.length>1?' ('+(i+1)+'/'+C.pv.length+')':''),fk_parceiro:C.forn,data_entrada:C.data,data_cobranca:p.d,data_pagamento:pg?p.d:null,parcela:i+1,numero_nota_fiscal:C.nf||null,fk_estoque:e._id,fk_controle_estoque:ce._id,os_forma_pagamento:C.forma||null,fk_conta_bancaria:C.conta,anexo:anexo});if(pg)await moverConta(fc,-1)}
     gUlt('ent',{forn:C.forn,forma:C.forma});aviso('Entrada cadastrada: '+nf(q,2)+' '+un+' de '+e.nome_estoque+'.');NAV.re()}
   const j=assistente('Entrada de estoque',[p1,p2,p3],C);C._re=()=>j.render()}
+/* 10/12: antes de cadastrar a entrada, confirma se ela entra como PAGA ou A PAGAR (resolve null se fechar) */
+function perguntaPaga(atual,oque,valor){return new Promise(res=>{let ok=false;const j=janela('Confirmar pagamento','<div class="msg" style="font-size:15px">Deseja cadastrar '+oque+' ('+rs(valor||0)+') como <b>paga</b>?</div><small style="color:#667">Paga: lança a saída no fluxo de caixa como Pago, na data da compra. A pagar: fica em aberto no fluxo de caixa até a baixa.</small>',
+  {peq:1,botoes:[{t:'Não, fica a pagar',c:'branco',fn:f=>{ok=true;f();res(false)}},{t:'Sim, cadastrar como paga',c:'ok',fn:f=>{ok=true;f();res(true)}}]});
+  const fx=j.el.closest('.fundo').querySelector('.fx'),fe=fx.onclick;fx.onclick=()=>{fe&&fe();if(!ok)res(null)};
+  setTimeout(()=>{const bs=j.el.closest('.fundo').querySelectorAll('.jr button');const b=[...bs].find(x=>atual?/Sim/.test(x.textContent):/Não/.test(x.textContent));b&&b.focus()},80)})}
 /* 10/12: cadastro de marca/fabricante (como no Meu Pescado: lista para escolher + botão ＋ para adicionar nova) */
 function novaMarca(depois){const j=janela('Nova marca/fabricante','<div class="f"><label>Nome da marca/fabricante*</label><input id="nmN" placeholder="Ex.: Guabi, Nutrimais, Polinutri"></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Salvar',fn:async f=>{const n=j.el.querySelector('#nmN').value.trim().replace(/\s+/g,' ');if(!n)return aviso('Informe o nome da marca.',true);
     const cf=get('config','marcas')||{_id:'marcas',lista:[]},L=(cf.lista||[]).slice(),ja=L.concat(all('controleestoque').map(c=>c.marca)).find(x=>x&&String(x).trim().toLowerCase()===n.toLowerCase());
