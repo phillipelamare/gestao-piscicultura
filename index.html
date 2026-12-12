@@ -1856,7 +1856,7 @@ function telaPainel(el){
   el.querySelector('#ebx').onclick=()=>{const j=janela('Estoque baixo','<div id="ebj"></div>');tabEB(j.el.querySelector('#ebj'))};
 }
 /* indicadores do painel: todos os povoados ou só os tanques marcados na lista */
-const SELP=new Set();
+const SELP=new Set();let KP_NSEL=0;
 /* tanques que passam nos filtros/busca da lista do painel (08/12, como no MP: os cards do topo acompanham os filtros) */
 let PAI_FILT=null;
 /* cards do topo configuráveis (Configurar cards, como no MP) */
@@ -1865,7 +1865,7 @@ function cardsDef(P){const s=k=>P.reduce((a,l)=>a+(+l[k]||0),0);const bio=s('bio
   const fat=P.reduce((a,l)=>a+ind(l).fat,0);const fcaM=bio-bioIni>0?rac/(bio-bioIni):null;const tqs=[...new Set(P.map(l=>String(l.fk_tanque)))];const area=tqs.reduce((a,t)=>a+(+((get('viveiros',t)||{})['tamanho_m²'])||0),0);
   const T=all('viveiros').filter(t=>!t.excluido);const areaTot=T.reduce((a,t)=>a+(+t['tamanho_m²']||0),0);const cap=tqs.reduce((a,t)=>a+(+((get('viveiros',t)||{}).capacidade)||0),0);
   const media=f=>{const v=P.map(f).filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};const h15=somaDias(hoje(),-15),h7=somaDias(hoje(),-7);
-  const VAL=/Custo|Faturamento|Resultado/;const _cards=()=>[['Tanques povoados','🌊',nf(tqs.length),false,SELP.size?'Tanques selecionados':null],['Custo em cultivo total','📉',rs(cus)],['Faturamento esperado total','📈',rs(fat)],['Resultado esperado total','$',rs(fat-cus),fat-cus<0],
+  const VAL=/Custo|Faturamento|Resultado/;const _cards=()=>[['Tanques povoados','🌊',nf(tqs.length),false,KP_NSEL?'Tanques selecionados':null],['Custo em cultivo total','📉',rs(cus)],['Faturamento esperado total','📈',rs(fat)],['Resultado esperado total','$',rs(fat-cus),fat-cus<0],
    ['Biomassa total','⚖️',nf(bio,2)+' kg'],['População total','🐟',nf(pop)+' un'],['Ração total','🌾',nf(rac,2)+' kg'],['FCA médio em cultivo','📋',nf(fcaM,2)],
    ['Custo por kg médio','💲',bio?rs(cus/bio):'-'],['Sobrevivência média','❤️',pc(media(l=>l.sobrev_estat??1))],['Ocupação da área','🗺️',areaTot?nf(area/areaTot*100,2)+'%':'-'],['Ocupação da capacidade','📦',cap?nf(bio/cap*100,2)+'%':'-'],
    ['Densidade média (un/m²)','🔢',nf(media(l=>{const a=areaTq(l);return a?(+l.populacao_atual||0)/a:null}),2)],['Biomassa por m² média (kg/m²)','⚖️',nf(media(l=>{const a=areaTq(l);return a?(+l.biomassa||0)/a:null}),3)],
@@ -1895,11 +1895,12 @@ function configurarCards(){const nomes=cardsDef([]).map(x=>x[0]);let C=cardsSel(
       document.addEventListener('pointermove',mova,{passive:false});document.addEventListener('pointerup',solta)})};
   pinta()}
 function pintarKpis(){const base=PAI_FILT&&PAINEL.modo==='pov'&&PAINEL.vis==='lista'&&document.querySelector('#lc')?PAI_FILT:povoados();
-  {const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(SELP.size?SELP.size+' selecionado'+(SELP.size>1?'s':'')+' · ':'')+new Set(base.map(l=>String(l.fk_tanque))).size+' tanques'}
+  /* seleção vale só para os tanques que estão na lista filtrada; se nenhum selecionado passa no filtro, os cards mostram o filtro inteiro */
+  const todos=base;const PS=SELP.size?todos.filter(l=>SELP.has(String(l._id))):[];const nSel=PS.length;KP_NSEL=nSel;const P=nSel?PS:todos;
+  {const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(nSel?nSel+' selecionado'+(nSel>1?'s':'')+' · ':'')+new Set(base.map(l=>String(l.fk_tanque))).size+' tanques'}
   const box=document.getElementById('kp');if(!box)return;
-  const todos=base;const P=SELP.size?todos.filter(l=>SELP.has(String(l._id))):todos;
   const D=Object.fromEntries(cardsDef(P).map(k=>[k[0],k]));const min=!!ls.get('gp_cards_min',false);
-  box.innerHTML=(SELP.size?'<div class="selinfo">Indicadores de <b>'+SELP.size+'</b> tanque(s) selecionado(s) · <a href="#" id="limpsel">mostrar todos</a></div>':'')+(min?'':'<div class="kpis mp">'+cardsSel().filter(n=>D[n]).map(n=>{const k=D[n];
+  box.innerHTML=(nSel?'<div class="selinfo">Indicadores de <b>'+nSel+'</b> tanque(s) selecionado(s) · <a href="#" id="limpsel">mostrar todos</a></div>':'')+(min?'':'<div class="kpis mp">'+cardsSel().filter(n=>D[n]).map(n=>{const k=D[n];
     return '<div class="kpi'+(k[3]?' neg':'')+'"'+(n==='Biomassa total'?' data-kp="bio" style="cursor:pointer" title="Biomassa por biometria"':n==='Ração total'?' data-kp="rac" style="cursor:pointer" title="Ração por tanque"':'')+'><i>'+k[1]+'</i><div><small>'+(k[4]||n)+(n==='Biomassa total'||n==='Ração total'?' <span style="font-size:11px">↗</span>':'')+'</small><b>'+k[2]+'</b></div></div>'}).join('')+'</div>')+
     '<div style="display:flex;justify-content:flex-end;gap:10px;margin:-4px 2px 6px"><a href="#" id="cfgc" style="font-size:12px">⚙ Configurar cards</a><a href="#" id="minc" style="font-size:12px" title="'+(min?'Mostrar':'Recolher')+' cards">'+(min?'▾':'▴')+'</a></div>';
   box.querySelectorAll('[data-kp]').forEach(d=>d.onclick=()=>d.dataset.kp==='bio'?biomassaPorBiometria(P):racaoPorTanque(P));
