@@ -1815,7 +1815,7 @@ function telaPainel(el){
   const baixo=all('estoque').filter(e=>e.ativo!==false&&(+e.estoque_minimo||0)>0&&(+e.quantidade_total||0)<=(+e.estoque_minimo||0));
   el.innerHTML='<div style="margin:4px 0 8px;font-size:22px;color:#ff6c00"><span style="font-size:17px">Bem vindo(a),</span> '+esc(usuario()||'')+'</div><div id="clima"></div><div id="relbar"></div><div id="kp"></div>'+
   '<div class="lotesCab"><h2>Tanques <small id="ntq" style="font-size:14px;color:#667;font-weight:400"></small></h2><span style="flex:1"></span><div class="seg" id="modoP"><button data-m="pov">🐟 Povoados</button><button data-m="prep">🕘 Em preparação</button></div><div class="seg" id="vis"><button data-v="lista">☰ Lista</button><button data-v="graficos">📊 Gráficos</button><button data-v="mapa">▦ Mapa</button></div></div>'+
-  '<div class="caixa" id="lt"></div>'+
+  '<div class="caixa" id="lt" data-norasc></div>'+
   '<div class="pnlBx"><div><div class="pnlH"><h2>Pagamentos pendentes</h2><small><span id="pvn"></span></small></div><div class="caixa" style="margin-top:6px" title="Vencidos e com vencimento nos próximos 15 dias"><div class="pnlT"><button class="btn pq sec" id="pvc">▥ Colunas</button><button class="btn pq sec" id="pvx">⤢ Expandir</button></div><div id="pv"></div></div></div>'+
   '<div><div class="pnlH"><h2>Estoque baixo</h2><small>'+baixo.length+' itens</small></div><div class="caixa" style="margin-top:6px"><div class="pnlT"><button class="btn pq sec" id="ebc">▥ Colunas</button><button class="btn pq sec" id="ebx">⤢ Expandir</button></div><div id="eb"></div></div></div></div>';
   pintarKpis();faixaClima(el.querySelector('#clima'));barraRelatorios(el.querySelector('#relbar'));
