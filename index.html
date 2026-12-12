@@ -36,7 +36,7 @@ input,select,textarea{font:inherit;font-size:16px}
 #sim{background:#fff3e0;color:#a35400;text-align:center;font-size:12px;padding:4px 8px;font-weight:600;margin:8px 14px 0;border-radius:8px;border:1px solid #f5c48a}
 #quadro{background:#fff;border-radius:16px;margin:14px;padding:12px;box-shadow:0 1px 4px #0001;min-height:60vh}
 #barra{position:sticky;top:0;z-index:40;background:#1a5fb4;color:#fff;display:flex;align-items:center;gap:8px;padding:9px 14px;min-height:44px;cursor:pointer;user-select:none;border-radius:10px;margin:-2px -2px 12px;box-shadow:0 2px 6px #0002}
-#barra[hidden]{display:none}
+#barra[hidden]{display:none!important}.stq-l[hidden]{display:none!important}
 #barra .cam{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
 #barra .cam span.c0{opacity:.75;font-weight:600}
 #barra .vt{margin-left:auto;font-weight:700;font-size:16px;white-space:nowrap}
@@ -595,7 +595,7 @@ window.FJK_RASCUNHO=(function(){const LS='gp_rasc',VAL=7*864e5;
   const ler=()=>{const o=ls.get(LS,{})||{},t=Date.now();let m=false;Object.keys(o).forEach(k=>{if(!o[k]||t-o[k].ts>VAL){delete o[k];m=true}});if(m)ls.set(LS,o);return o},grava=o=>{try{ls.set(LS,o)}catch(e){}};
   const pagKey=()=>'T:'+NAV.pilha.slice(1).map(x=>x.t).join(' › ');
   const fora=()=>/(^|› )(Vender|Despesca operacional|Manual|Extrato do cliente)$/.test(pagKey().slice(2));
-  const ign=e=>{const tp=(e.type||'').toLowerCase();if(['hidden','file','password','button','submit','search','range','color'].includes(tp))return true;if(e.closest('.cbx')&&e.tagName!=='SELECT')return true;
+  const ign=e=>{const tp=(e.type||'').toLowerCase();if(['hidden','file','password','button','submit','search','range','color'].includes(tp))return true;if(e.closest('.cbx')&&e.tagName!=='SELECT')return true;if(e.closest('[data-norasc]'))return true;
     const s=((e.id||'')+' '+(e.name||'')+' '+(e.placeholder||'')).toLowerCase();return /busca|buscar|filtr|pesquis|procurar|🔎/.test(s)||/^(vv|vx|vf|mnB|vrd|vrf|fp)/.test(e.id||'')||e.disabled};
   const temSalvar=c=>!!c&&[...c.querySelectorAll('button')].some(b=>b.classList.contains('ok')||/salvar|gravar|confirmar|lançar|registrar|cadastrar|emitir/i.test(b.textContent||''));
   /* contexto do campo: janela aberta ou caixa de formulário da tela */
@@ -3787,7 +3787,7 @@ function cadastrarAgua(){
 function seletorViveiros(box,{sel=[]}={}){
   const T=tanquesAtivos();const S=new Set(sel.map(String));const st=new Set(['Livre','Ocupado','Em preparação']);
   const linhas=all('linha1').sort((a,b)=>(a.numero_linha||0)-(b.numero_linha||0));
-  box.innerHTML='<div class="stq"><div class="stq-top"><label class="chk"><input type="checkbox" id="sl"> Selecionar por linha</label><input id="sb" placeholder="Pesquisar tanque"><span id="sn"></span></div><div class="stq-l" id="sll" hidden>'+linhas.map(x=>'<button type="button" data-li="'+esc(x._id)+'">'+esc(x.nome_linha||('Linha '+x.numero_linha))+'</button>').join('')+'</div><div class="stq-l"><small>Status do tanque:</small> '+[...st].map(x=>'<button type="button" class="on" data-st="'+x+'">'+x+'</button>').join('')+'</div><div class="stq-g" id="sg"></div><label class="chk"><input type="checkbox" id="st"> Selecionar todos os tanques</label></div>';
+  box.setAttribute('data-norasc','1');box.innerHTML='<div class="stq"><div class="stq-top"><label class="chk"><input type="checkbox" id="sl"> Selecionar por linha</label><input id="sb" placeholder="Pesquisar tanque"><span id="sn"></span></div><div class="stq-l" id="sll" hidden>'+linhas.map(x=>'<button type="button" data-li="'+esc(x._id)+'">'+esc(x.nome_linha||('Linha '+x.numero_linha))+'</button>').join('')+'</div><div class="stq-l"><small>Status do tanque:</small> '+[...st].map(x=>'<button type="button" class="on" data-st="'+x+'">'+x+'</button>').join('')+'</div><div class="stq-g" id="sg"></div><label class="chk"><input type="checkbox" id="st"> Selecionar todos os tanques</label></div>';
   const g=box.querySelector('#sg'),n=box.querySelector('#sn');
   const vis=()=>{const qq=box.querySelector('#sb').value.trim().toLowerCase();return T.filter(t=>st.has(t.os_status||'Livre')&&(!qq||String(t.nome_tanque).toLowerCase().includes(qq)))};
   const pinta=()=>{const V=vis();g.innerHTML=V.map(t=>'<button type="button" class="'+(S.has(String(t._id))?'on':'')+'" data-t="'+esc(t._id)+'" title="'+esc(t.os_status||'')+(t.os_status==='Ocupado'?' · '+esc(nomeL(t.fk_lote_atual)):'')+'">'+esc(t.nome_tanque)+'</button>').join('')||'<small>Nenhum tanque.</small>';
@@ -4179,14 +4179,15 @@ function seletorTanques(box,{sel=[],desab=false,aoMudar,despescados=false}={}){
   const Pp=povoados().sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));const S=new Set(sel.map(String));
   const linhas=all('linha1').sort((a,b)=>(a.numero_linha||0)-(b.numero_linha||0));const linhaDe=l=>{const t=get('viveiros',l.fk_tanque);return t?String(t.fk_linha):''};
   let P=Pp.slice();if(sel.some(x=>String(x).startsWith('V:'))){DS.on=true;P=despL()}
-  box.innerHTML='<div class="stq"><div class="stq-top"><label class="chk"><input type="checkbox" id="sl"> Selecionar por linha</label>'+(despescados?'<label class="chk"><input type="checkbox" id="sdp"'+(DS.on?' checked':'')+'> Tanques já despescados</label><div id="sdd" class="form" style="width:100%;'+(DS.on?'':'display:none')+'"><div class="f s6"><label>Data da despesca · De</label><input type="date" id="sdde" value="'+DS.de+'"></div><div class="f s6"><label>Até</label><input type="date" id="sdat" value="'+DS.ate+'"></div></div>':'')+'<input id="sb" placeholder="Pesquisar tanque ou lote"><span id="sn"></span></div><div class="stq-l" id="sll" hidden>'+linhas.map(x=>'<button type="button" data-li="'+esc(x._id)+'">'+esc(x.nome_linha||('Linha '+x.numero_linha))+'</button>').join('')+'</div><div class="stq-g" id="sg"></div><label class="chk"><input type="checkbox" id="st"> Selecionar todos os tanques</label></div>';
+  box.setAttribute('data-norasc','1');box.innerHTML='<div class="stq"><div class="stq-top"><label class="chk"><input type="checkbox" id="sl"> Selecionar por linha</label>'+(despescados?'<label class="chk"><input type="checkbox" id="sdp"'+(DS.on?' checked':'')+'> Tanques já despescados</label><div id="sdd" class="form" style="width:100%;'+(DS.on?'':'display:none')+'"><div class="f s6"><label>Data da despesca · De</label><input type="date" id="sdde" value="'+DS.de+'"></div><div class="f s6"><label>Até</label><input type="date" id="sdat" value="'+DS.ate+'"></div></div>':'')+'<input id="sb" placeholder="Pesquisar tanque ou lote"><span id="sn"></span></div><div class="stq-l" id="sll" hidden>'+linhas.map(x=>'<button type="button" data-li="'+esc(x._id)+'">'+esc(x.nome_linha||('Linha '+x.numero_linha))+'</button>').join('')+'</div><div class="stq-g" id="sg"></div><label class="chk"><input type="checkbox" id="st"> Selecionar todos os tanques</label></div>';
   const g=box.querySelector('#sg'),n=box.querySelector('#sn');
   const pinta=()=>{const q=box.querySelector('#sb').value.trim().toLowerCase();g.innerHTML=P.filter(l=>!q||nomeT(l.fk_tanque).toLowerCase().includes(q)||String(l.nome_lote).toLowerCase().includes(q)).map(l=>'<button type="button" class="'+(S.has(String(l._id))?'on':'')+'" data-l="'+esc(l._id)+'" title="'+esc(l.nome_lote)+' · '+nf(l.biomassa,0)+' kg">'+esc(nomeT(l.fk_tanque))+(l._lv?'<br><small>'+esc(l.nome_lote)+' · '+df(d10(l._lv.data_despesca||''))+'</small>':'')+'</button>').join('')||'<small>'+(DS.on?'Nenhuma despesca no período.':'Nenhum tanque povoado encontrado.')+'</small>';
     n.textContent=S.size+'/'+P.length;box.querySelector('#st').checked=S.size===P.length&&P.length>0;
     if(!desab)g.querySelectorAll('button').forEach(b=>b.onclick=()=>{const id=b.dataset.l;S.has(id)?S.delete(id):S.add(id);pinta();aoMudar&&aoMudar()})};
   box.querySelector('#sb').oninput=pinta;
   const dp=box.querySelector('#sdp');if(dp){const troca=()=>{S.clear();P=DS.on?despL():Pp.slice();pinta();aoMudar&&aoMudar()};
-    dp.onchange=e=>{DS.on=e.target.checked;box.querySelector('#sdd').style.display=DS.on?'':'none';troca()};
+    /* 12/12: as datas da despesca só aparecem com "Tanques já despescados" marcado */const mostraDatas=()=>{box.querySelector('#sdd').style.display=dp.checked?'':'none'};mostraDatas();
+    dp.onchange=e=>{DS.on=e.target.checked;mostraDatas();troca()};
     box.querySelector('#sdde').onchange=e=>{DS.de=e.target.value||DS.de;troca()};box.querySelector('#sdat').onchange=e=>{DS.ate=e.target.value||DS.ate;troca()}}
   box.querySelector('#sl').onchange=e=>{box.querySelector('#sll').hidden=!e.target.checked};
   box.querySelectorAll('#sll button').forEach(b=>b.onclick=()=>{if(desab)return;const ids=P.filter(l=>linhaDe(l)===b.dataset.li).map(l=>String(l._id));const todos=ids.every(i=>S.has(i));ids.forEach(i=>todos?S.delete(i):S.add(i));pinta();aoMudar&&aoMudar()});
