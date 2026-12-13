@@ -2893,7 +2893,8 @@ async function lancamentosNutricaoLote(l){
 function bloqueioImportada(r){return false/* trava retirada a pedido: registros importados do Meu Pescado também podem ser editados/excluídos */}
 async function movNutri(e,q,vu,r,obs){/* registra a movimentação de estoque de uma correção (q>0 consome, q<0 devolve) */
   if(!e||!q)return;e.quantidade_total=(+e.quantidade_total||0)-q;await salvar('estoque',e);
-  await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,os_tipo_controle:'Nutrição',quantidade_utilizada:q,valor_unitario:vu,valor_total:q*vu,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),fk_nutricao:r._id,observacao:obs+' – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
+  /* 12/12: se a nutrição tem saída própria no controle (formato MP: com lote e tanque), a correção leva lote e tanque para o consumo por lote ficar líquido; nas antigas (sem saída própria) o consumo vem da própria nutrição */
+  await salvar('controleestoque',{data:hoje(),fk_estoque:e._id,...(r.fk_controle_estoque&&[].concat(r.fk_controle_estoque).length?{fk_lote:r.fk_lote||null,fk_tanque:r.fk_tanque||null,fk_lote_vendido:r.fk_lote_vendido||null}:{}),os_tipo_controle:'Nutrição',os_unidade:e.os_unidade||'kg - quilogramas',quantidade_utilizada:q,valor_unitario:vu,valor_medio:+e.valor_medio||0,valor_total:q*vu,quantidade_estoque:e.quantidade_total,saldo_atual_estoque:Math.max(0,+e.quantidade_total||0)*(+e.valor_medio||0),fk_usuario:usuario(),fk_nutricao:r._id,observacao:obs+' – '+nomeT(r.fk_tanque)+' em '+df(d10(r.data))})}
 /* nutrição lançada em tanque já despescado ajusta o lote vendido (10/12) */
 function alvoNutri(r){if(r.fk_lote_vendido){const v=get('lotevendidos',r.fk_lote_vendido);return v?{_lv:v,racao_fca:+v.racao_fca||0,custo_total:+v.custo_lote||0}:null}return get('lote',r.fk_lote)}
 async function salvarAlvoNutri(l){if(l&&l._lv){const v=l._lv;v.racao_fca=l.racao_fca;v.custo_lote=l.custo_total;v.resultado=(+v.valor_venda||0)-v.custo_lote;return salvar('lotevendidos',v)}return salvar('lote',l)}
@@ -2950,14 +2951,17 @@ function lancarNutricao(){
 const estNutri=e=>e.os_tipo_estoque==='Ração'||e.os_tipo_estoque==='Nutrição (sem FCA)';
 const meuUsuario=()=>((typeof meuCadastro==='function'&&meuCadastro())||all('user').find(u=>u.email===usuario()||u.nome===usuario())||{})._id||'';
 async function gravarNutricao(C,itens){
-  /* itens: [{l,e,q}] — agrupa a baixa de estoque por produto */
-  const porE=new Map();itens.forEach(x=>{if(!porE.has(x.e._id))porE.set(x.e._id,{e:x.e,q:0});porE.get(x.e._id).q+=x.q});
-  for(const x of itens){const vm=+x.e.valor_medio||0,v=x.q*vm,lv=x.l._lv;
-    await salvar('nutri__o',Object.assign({data:C.data,hora:C.hora||null,fk_lote:lv?lv.fk_lote:x.l._id,fk_lote_vendido:lv?lv._id:null,fk_tanque:x.l.fk_tanque,fk_estoque:x.e._id,quantidade:x.q,valor_total:v,fk_responsavel:C.resp||usuario(),observacoes:C.obs||null,os_tipo_nutricao:C.tipo,nome_mistura:C.mist||null},C.porRec&&C.rec?(r=>r?{recipiente:r.nome+' – '+r.tipo+' ('+nf(r.kg,3)+' kg)',fk_recipiente:r.id,kg_recipiente:+r.kg||0,n_recipientes:Math.round(x.q/(+r.kg||1)*100)/100}:{})(RECIP().find(y=>y.id===C.rec)):{}));
-    if(lv){/* tanque já despescado: ração e custo vão para o lote vendido (como no MP) */lv.racao_fca=(+lv.racao_fca||0)+(x.e.os_tipo_estoque==='Ração'?x.q:0);lv.custo_lote=Math.round(((+lv.custo_lote||0)+v)*10000)/10000;lv.resultado=(+lv.valor_venda||0)-lv.custo_lote;await salvar('lotevendidos',lv);continue}
-    x.l.racao_fca=(+x.l.racao_fca||0)+(x.e.os_tipo_estoque==='Ração'?x.q:0);x.l.custo_total=(+x.l.custo_total||0)+v;await salvar('lote',x.l)}
-  for(const {e,q} of porE.values()){const vm=+e.valor_medio||0;e.quantidade_total=(+e.quantidade_total||0)-q;await salvar('estoque',e);
-    await salvar('controleestoque',{data:C.data,fk_estoque:e._id,os_tipo_controle:'Nutrição',quantidade_utilizada:q,valor_unitario:vm,valor_total:q*vm,quantidade_estoque:e.quantidade_total,fk_usuario:usuario(),observacao:'Nutrição '+C.tipo.toLowerCase()+(C.mist?' – '+C.mist:'')})}
+  /* 12/12: igual ao MP — uma saída no controle de estoque POR TANQUE (com lote, tanque, saldo em kg e em R$ após cada baixa),
+     e a nutrição aponta para ela (fk_controle_estoque). Custo do lote = quantidade × valor médio; ração (FCA) só para estoque tipo Ração. */
+  const saldo=new Map();
+  for(const x of itens){const e=x.e,vm=+e.valor_medio||0,v=x.q*vm,lv=x.l._lv;
+    const q0=saldo.has(e._id)?saldo.get(e._id):(+e.quantidade_total||0);const q1=q0-x.q;saldo.set(e._id,q1);
+    const ce=await salvar('controleestoque',{data:C.data,fk_estoque:e._id,fk_lote:lv?lv.fk_lote:x.l._id,fk_tanque:x.l.fk_tanque,fk_lote_vendido:lv?lv._id:null,os_tipo_controle:'Nutrição',os_unidade:e.os_unidade||'kg - quilogramas',quantidade_utilizada:x.q,valor_unitario:vm,valor_medio:vm,valor_total:v,quantidade_estoque:q1,saldo_atual_estoque:Math.max(0,q1)*vm,fk_usuario:usuario(),observacao:'Nutrição '+C.tipo.toLowerCase()+(C.mist?' – '+C.mist:'')});
+    await salvar('nutri__o',Object.assign({data:C.data,hora:C.hora||null,fk_lote:lv?lv.fk_lote:x.l._id,fk_lote_vendido:lv?lv._id:null,fk_tanque:x.l.fk_tanque,fk_estoque:e._id,quantidade:x.q,valor_total:v,fk_controle_estoque:ce&&ce._id?[ce._id]:null,fk_responsavel:C.resp||usuario(),observacoes:C.obs||null,os_tipo_nutricao:C.tipo,nome_mistura:C.mist||null},C.porRec&&C.rec?(r=>r?{recipiente:r.nome+' – '+r.tipo+' ('+nf(r.kg,3)+' kg)',fk_recipiente:r.id,kg_recipiente:+r.kg||0,n_recipientes:Math.round(x.q/(+r.kg||1)*100)/100}:{})(RECIP().find(y=>y.id===C.rec)):{}));
+    if(lv){/* tanque já despescado: ração e custo vão para o lote vendido (como no MP) */lv.racao_fca=(+lv.racao_fca||0)+(e.os_tipo_estoque==='Ração'?x.q:0);lv.custo_lote=Math.round(((+lv.custo_lote||0)+v)*10000)/10000;lv.resultado=(+lv.valor_venda||0)-lv.custo_lote;await salvar('lotevendidos',lv);continue}
+    x.l.racao_fca=(+x.l.racao_fca||0)+(e.os_tipo_estoque==='Ração'?x.q:0);x.l.custo_total=(+x.l.custo_total||0)+v;await salvar('lote',x.l)}
+  const porE=new Map();itens.forEach(x=>porE.set(x.e._id,x.e));
+  for(const e of porE.values()){e.quantidade_total=saldo.get(e._id);await salvar('estoque',e)}
   aviso('Nutrição lançada: '+new Set(itens.map(x=>x.l._id)).size+' tanque(s), '+nf(itens.reduce((a,x)=>a+x.q,0),2)+' kg.');NAV.re()}
 const passoDadosNutri=(titulo)=>({titulo,html:C=>'<div class="form"><div class="f s12"><label>Responsável*</label>'+selHtml('nr',opUsuarios(),C.resp,'Insira o Responsável')+'</div><div class="f s8"><label>Data da realização*</label><input type="date" id="nd" value="'+C.data+'"></div><div class="f s4"><label>Hora</label><input type="time" id="nh" value="'+(C.hora||'')+'"></div><div class="f s12"><label>Observações</label><textarea id="no">'+esc(C.obs)+'</textarea></div></div>',prox:'Próximo passo',
   ok:(b,C)=>{C.resp=b.querySelector('#nr').value;C.data=b.querySelector('#nd').value;C.hora=b.querySelector('#nh').value;C.obs=b.querySelector('#no').value;if(!C.resp)return 'Insira o responsável.';return C.data?true:'Informe a data da realização.'}});
