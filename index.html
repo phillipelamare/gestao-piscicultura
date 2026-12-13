@@ -2655,12 +2655,13 @@ function gXY(S,o={}){S=S.filter(s=>s.p&&s.p.some(q=>q.y!=null&&isFinite(q.y)));i
   return g+'</svg>'+(S.length>1||o.legenda?gLeg(S):'')}
 /* categorias com barras agrupadas e linhas sobrepostas: S=[{n,cor,v:[],tipo:'barra'|'linha',eixo:2}] */
 /* 12/12: colunas empilhadas por mês, como os gráficos do MP (só meses com dado; total no topo; cada parte com dica) */
-function gEmpMes(L,fd,fk,fv,fmt,o={}){const ML=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];const M=new Map(),T=new Map();
-  L.forEach(x=>{const v=+fv(x)||0;if(!v)return;const m=d10(fd(x)).slice(0,7);if(!m)return;const k=fk(x)||'Sem informação';if(!M.has(m))M.set(m,new Map());const mm=M.get(m);mm.set(k,(mm.get(k)||0)+v);T.set(k,(T.get(k)||0)+v)});
+function gEmpMes(L,fd,fk,fv,fmt,o={}){const ML=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];const M=new Map(),T=new Map(),SUB=new Map();
+  L.forEach(x=>{const v=+fv(x)||0;if(!v)return;const m=d10(fd(x)).slice(0,7);if(!m)return;const k=fk(x)||'Sem informação';if(!M.has(m))M.set(m,new Map());const mm=M.get(m);mm.set(k,(mm.get(k)||0)+v);T.set(k,(T.get(k)||0)+v);if(o.soPos){const sk=m+'\u0001'+k+'\u0001'+(x.fk_lote||x.nome_lote||'');SUB.set(sk,(SUB.get(sk)||0)+v)}});
   let meses=[...M.keys()].sort();if(!meses.length)return '<div class="vazio" style="padding:60px 0">Sem dados para exibir</div>';const n=meses.length;if(meses.length>12)meses=meses.slice(-12);
   const keys=[...T.keys()].sort((a,b)=>T.get(b)-T.get(a));let tot=meses.map(m=>[...M.get(m).values()].reduce((a,b)=>a+b,0));
-  /* resultado (como no MP): só as partes positivas viram coluna; o rótulo é o saldo do mês quando positivo, senão a soma das partes positivas */
-  if(o.soPos){tot=meses.map((m,i)=>{const p=[...M.get(m).values()].filter(v=>v>0).reduce((a,b)=>a+b,0);return tot[i]>0?tot[i]:p});meses.forEach(m=>{const mm=M.get(m);[...mm.keys()].forEach(k=>{if(mm.get(k)<=0)mm.delete(k)})})}
+  /* resultado (como no MP): cada grupo vale o seu saldo quando positivo; se o saldo do grupo for negativo, vale a soma dos lotes com resultado positivo dentro dele (lote negativo não vira coluna). Rótulo do mês = saldo do mês quando positivo, senão a soma das colunas */
+  if(o.soPos){const PS=new Map();SUB.forEach((v,sk)=>{if(v>0){const a=sk.split('\u0001'),kk=a[0]+'\u0001'+a[1];PS.set(kk,(PS.get(kk)||0)+v)}});
+    tot=meses.map((m,i)=>{const mm=M.get(m);[...mm.keys()].forEach(k=>{const net=mm.get(k);const v=net>0?net:(PS.get(m+'\u0001'+k)||0);if(v>0)mm.set(k,v);else mm.delete(k)});const p=[...mm.values()].reduce((a,b)=>a+b,0);return tot[i]>0?tot[i]:p})}
   const W=o.W||560,H=o.alt||260,m={l:58,r:12,t:24,b:30};const mx=Math.max(...tot.map(t=>Math.max(t,0)),1)*1.12,mn=Math.min(0,...meses.map(mm=>[...M.get(mm).values()].filter(v=>v<0).reduce((a,b)=>a+b,0)));
   const cw=(W-m.l-m.r)/meses.length,bw=Math.min(90,cw*.6),Y=v=>H-m.b-(v-mn)/(mx-mn)*(H-m.t-m.b);
   let g='<div style="display:flex;justify-content:flex-end;font-size:11px;color:#667;margin:2px 0">Meses '+(n-meses.length+1)+'–'+n+' de '+n+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;font:11px sans-serif">';
