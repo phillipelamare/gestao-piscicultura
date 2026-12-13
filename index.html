@@ -5275,12 +5275,12 @@ function telaVdPedido(el){cssVd();cssDop();if(!VDP.data)VDP.data=hoje();const ca
 function telaVdInicio(el){cssVd();cssDop();const h=hoje(),seg=vdSeg(h),V=vdL('vendas'),cad=vdCad();
   const vh=V.filter(v=>v.data===h),vs=V.filter(v=>v.data>=seg&&v.data<=somaDias(seg,6));let ab=0,ve=0;cad.clientes.forEach(c=>{const p=vdPosicao(c.id);ab+=p.aberto;ve+=p.vencido});
   const k=(t,v,s)=>'<div class="dop-k"><small>'+t+'</small><b>'+v+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>',nA=DOP.L.filter(x=>x.status==='env').length;
-  const B=[['dop','🪣','Despesca operacional'],['ped','📝','Pedido'],['vend','⚖️','Vender'],['vendas','🧾','Vendas efetivadas'],['cli','👥','Clientes'],['pex','🐠','Peixes e preços'],['apr','✅','Aprovação de despescas'+(nA?' ('+nA+')':'')],['old','🛒','App antigo (telas ainda não migradas)']];
+  /* 12/12: os atalhos vêm do próprio submenu Venda direta (assim o celular mostra sempre todas as opções, inclusive Recebimentos e Extrato) */
+  const SUBVD=((MENU_LAT.find(m=>m.t==='Venda direta')||{}).sub||[]);const B=SUBVD.map((x,k)=>[String(k),x[1],x[0]==='Aprovação de despescas'&&nA?x[0]+' ('+nA+')':x[0]==='App antigo'?'App antigo (telas ainda não migradas)':x[0]]);
   el.innerHTML='<div class="dop-tot">'+k('Vendas hoje',rs(vh.reduce((s,v)=>s+vdValor(v),0)),vdKg(vh.reduce((s,v)=>s+vdPeso(v),0))+' kg · '+vh.length+' venda(s)')+k('Vendas da semana',rs(vs.reduce((s,v)=>s+vdValor(v),0)),vdKg(vs.reduce((s,v)=>s+vdPeso(v),0))+' kg · '+esc(vdDescSem(h).split('|')[1]||''))+k('Em aberto (clientes)',rs(ab))+'<div class="dop-k"><small>Vencido</small><b style="color:'+(ve>0?'#c0392b':'inherit')+'">'+rs(ve)+'</b></div></div>'+
     '<div class="dop-tq">'+B.map(b=>'<button class="dop-c" data-vi="'+b[0]+'" style="text-align:center;padding:18px"><div style="font-size:30px">'+b[1]+'</div><b style="font-size:15px;color:#0b3a5a">'+b[2]+'</b></button>').join('')+'</div>'+
-    '<div class="dop-nota">Venda direta no padrão do site (etapa 1: Vender, Vendas efetivadas, Clientes, Peixes e preços). Os dados continuam <b>separados</b> do restante do sistema e são os mesmos do app antigo, que segue disponível para as telas ainda não migradas.</div>';
-  const go={vend:()=>{VDV=VDV&&VDV.editId?null:VDV;NAV.ir('Vender',telaVdVender,'⚖️')},vendas:()=>NAV.ir('Vendas efetivadas',telaVdVendas,'🧾'),cli:()=>NAV.ir('Clientes',telaVdClientes,'👥'),ped:()=>NAV.ir('Pedido',telaVdPedido,'📝'),pex:()=>NAV.ir('Peixes e preços',telaVdPeixes,'🐠'),dop:()=>NAV.ir('Despesca operacional',telaDespOper,'🪣'),apr:()=>NAV.ir('Aprovação de despescas',telaDespAprov,'✅'),old:()=>NAV.ir('App antigo',telaVendaDireta,'🛒')};
-  el.querySelectorAll('[data-vi]').forEach(b=>{const t={vend:'Vender',vendas:'Vendas efetivadas',cli:'Clientes',ped:'Pedido',pex:'Peixes e preços',dop:'Despesca operacional',apr:'Aprovação de despescas',old:'App antigo'}[b.dataset.vi];if(!podeVer(t))b.remove();else b.onclick=go[b.dataset.vi]})}
+    '';
+  el.querySelectorAll('[data-vi]').forEach(b=>{const x=SUBVD[+b.dataset.vi];if(!x||!podeVer(x[0]))b.remove();else b.onclick=()=>NAV.ir(x[0],x[2](),x[1])})}
 /* ---------- Previsão de despesca ---------- */
 /* Previsão de despesca (igual ao Meu Pescado: modos Taxa/GMD, data prevista = hoje + (alvo − biometria atual) ÷ taxa) */
 const PREV=Object.assign({modo:'curva',taxa:null,alvo:null,tq:'',abertos:new Set()},{});PREV.abertos=new Set();
