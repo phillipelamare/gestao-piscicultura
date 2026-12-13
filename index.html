@@ -2897,11 +2897,13 @@ async function pdfControleRacao(){try{
 let NUTV='tanques';
 let NUT_RAC='total';
 function telaNutricao(el){if(NUTV==='lanc')return telaNutricaoLanc(el);
-  const ult=l=>{const id=String(l._id);let u=null;all('nutri__o').forEach(n=>{if(String(n.fk_lote)!==id)return;if(!u||d10(n.data)+(n.hora||'')+(n['Created Date']||'')>d10(u.data)+(u.hora||'')+(u['Created Date']||''))u=n});return u};
-  const C={};const U=l=>C[l._id]!==undefined?C[l._id]:(C[l._id]=ult(l));
+  /* filtro De/Até (13/12, pedido do Dr.): "Última nutrição" passa a ser a última dentro do intervalo; abre nos últimos 90 dias, como era a regra do MP */
+  const PER=()=>ESTADOS['Nutrição']||{de:somaDias(hoje(),-90),ate:hoje()};
+  const ult=(l,todas)=>{const id=String(l._id);const pe=todas?{}:PER();let u=null;all('nutri__o').forEach(n=>{if(String(n.fk_lote)!==id)return;const dn=d10(n.data);if(pe.de&&dn<pe.de||pe.ate&&dn>pe.ate)return;if(!u||d10(n.data)+(n.hora||'')+(n['Created Date']||'')>d10(u.data)+(u.hora||'')+(u['Created Date']||''))u=n});return u};
+  const C={};const U=l=>{const pe=PER(),k=l._id+'|'+pe.de+'|'+pe.ate;return C[k]!==undefined?C[k]:(C[k]=ult(l))};
   tabela(el,{titulo:'Nutrição',acoes:'<button class="btn" id="nxp">Nutrição express</button><button class="btn" id="nmi">Nutrição mistura</button><button class="btn" id="npr">Nutrição proporcional</button><button class="btn" id="nig">Nutrição por igual</button><button class="btn sec" id="npp">Nutrição por período</button><button class="btn sec" id="nhi">Histórico</button><button class="btn sec" id="ncr">📄 Controle de ração</button><button class="btn sec" id="nvl">Todos os lançamentos ▶</button><button class="btn sec" id="nrc" title="Alternar entre ração total (inclui a ração dos peixes já despescados) e ração do cultivo atual">⟳ '+(NUT_RAC==='cultivo'?'Ração cultivo':'Ração total')+'</button>',
    /* 10/12, igual ao MP: só tanques cujo lote atual teve nutrição nos últimos 90 dias (A1, A8 e A23 ficavam com "—") */
-   linhas:()=>povoados().filter(l=>{const u=U(l);return u&&d10(u.data)>=somaDias(hoje(),-90)}),filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'lo',t:'Lote',f:l=>l.nome_lote},{k:'pr',t:'Produto',f:l=>{const u=U(l);return u?nomeE(u.fk_estoque):''}}],ord:0,dir:1,
+   linhas:()=>povoados().filter(l=>!!U(l)),periodo:{f:l=>{const u=U(l);return u?u.data:''},de:somaDias(hoje(),-90)},filtros:[{k:'tq',t:'Tanque',f:l=>nomeT(l.fk_tanque)},{k:'lo',t:'Lote',f:l=>l.nome_lote},{k:'pr',t:'Produto',f:l=>{const u=U(l);return u?nomeE(u.fk_estoque):''}}],ord:0,dir:1,
    colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Última nutrição',f:l=>{const u=U(l);return u?d10(u.data):''},...fDt},{t:'Responsável',f:l=>{const u=U(l);return u?nomeU(u.fk_responsavel):''}},{t:'Produto',f:l=>{const u=U(l);return u?nomeE(u.fk_estoque):''}},
      {t:'Quantidade (kg)',f:l=>{const u=U(l);return u?+u.quantidade||0:null},...fN(2)},{t:NUT_RAC==='cultivo'?'Ração cultivo acumulada (kg)':'Ração total acumulada (kg)',f:l=>NUT_RAC==='cultivo'?+l.racao_fca||0:racaoTotal(l),...fN(2),tot:1},
      {t:'Ações',f:()=>'',semExp:1,n:1,fmt:(v,l)=>l&&l._id?'<span style="white-space:nowrap"><button class="btn pq sec" data-na="h" data-l="'+esc(l._id)+'" title="Ver histórico">📋 Histórico</button> <button class="btn pq sec" data-na="e" data-l="'+esc(l._id)+'" title="Editar lançamentos">✏️ Editar</button> <button class="btn pq er" data-na="x" data-l="'+esc(l._id)+'" title="Excluir a última nutrição">🗑 Excluir</button></span>':''}]});
@@ -2911,7 +2913,7 @@ function telaNutricao(el){if(NUTV==='lanc')return telaNutricaoLanc(el);
   el.insertAdjacentHTML('beforeend','<div id="gfca"></div>');graficoFCA(el.querySelector('#gfca'));
   if(!el.__na){el.__na=1;el.addEventListener('click',e=>{const b=e.target.closest('[data-na]');if(!b)return;e.stopPropagation();const l=get('lote',b.dataset.l);if(!l)return;
     if(b.dataset.na==='h')historicoNutricao(l.fk_tanque);else if(b.dataset.na==='e')lancamentosNutricaoLote(l);
-    else{const u=ult(l);if(!u)return aviso('Este tanque não tem nutrição lançada.',true);excluirNutricao(u)}},true)}
+    else{const u=ult(l,1);if(!u)return aviso('Este tanque não tem nutrição lançada.',true);excluirNutricao(u)}},true)}
 }
 const nutriImportada=r=>!!(r['Created By']||r.fk_controle_estoque);
 /* 12/12: nutrição "solta" = sem saída própria no controle de estoque. Uma nutrição lançada no site que também existe no MP
