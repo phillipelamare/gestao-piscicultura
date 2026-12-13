@@ -2889,12 +2889,13 @@ async function pdfControleRacao(){try{
   const cab=()=>{if(lg)try{doc.addImage(lg,'PNG',10,6,24,13.5)}catch(e){}doc.setTextColor(11,60,80);doc.setFontSize(17);doc.text('Controle de ração',W/2+22,13,{align:'center'});doc.setFontSize(8.5);doc.setTextColor(110);doc.text('Gerado em '+agoraTxt(),W/2+22,18.5,{align:'center'});doc.setTextColor(0)};cab();
   doc.setFillColor(176,214,224);doc.roundedRect(8,26,W-16,12,2,2,'F');doc.setTextColor(11,79,108);doc.setFontSize(10);doc.text('Informações gerais',W/2,31,{align:'center'});doc.setFontSize(7.5);doc.text('Dados acumulados desde o povoamento do lote.',W/2,35,{align:'center'});
   const sa=L.reduce((a,x)=>a+x[1],0),st=L.reduce((a,x)=>a+x[2],0),n=L.length||1;
-  doc.autoTable({startY:39,margin:{top:26,left:8,right:8},head:[['Tanque','Total de ração\natual*','Total de ração**','Povoamento','Dias de cultivo','Biometria']],
+  doc.autoTable({startY:39,margin:{top:14,left:8,right:8},head:[['Tanque','Total de ração\natual*','Total de ração**','Povoamento','Dias de cultivo','Biometria']],
     body:L.map(x=>[x[0],nf(x[1],2)+' kg',nf(x[2],2)+' kg',df(x[3]),nf(x[4])+' dias',nf(x[5],2)+' g']),
     foot:[['Médias',nf(sa/n,2)+' kg',nf(st/n,2)+' kg','-','-','-'],['Totais',nf(sa,2)+' kg',nf(st,2)+' kg','-','-','-']],
-    theme:'plain',styles:{fontSize:8,halign:'center',valign:'middle',textColor:[40,50,60],cellPadding:2},headStyles:{textColor:[110,120,130],fontStyle:'normal'},footStyles:{fillColor:[232,240,243],textColor:[11,90,130],fontStyle:'normal'},
-    willDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}},didDrawPage:()=>cab()});
-  const y=doc.lastAutoTable.finalY+10;doc.setFontSize(7);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
+    /* como no PDF do MP: letra maior e linhas mais altas; cabeçalho das colunas, logo e título só na 1ª página; Médias e Totais só no fim */showHead:'firstPage',showFoot:'lastPage',
+    theme:'plain',styles:{fontSize:10,halign:'center',valign:'middle',textColor:[40,50,60],cellPadding:2.4,minCellHeight:9.6},headStyles:{textColor:[120,128,136],fontStyle:'normal',fontSize:10},footStyles:{fillColor:[240,244,247],textColor:[11,90,130],fontStyle:'normal',minCellHeight:8},
+    willDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}}});
+  const y=doc.lastAutoTable.finalY+12;doc.setFontSize(8);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
   await compartilhar(doc.output('blob'),'Controle de ração - '+CFG.FAZENDA+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}
 let NUTV='tanques';
 let NUT_RAC='total';
