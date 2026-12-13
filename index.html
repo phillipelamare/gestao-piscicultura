@@ -434,7 +434,7 @@ async function salvar(t,o){
   o=Object.assign({},o);if(!o._id)o._id=uid();travaPerfil(t,o);
   if(t==='estoque'){const q=+o.quantidade_total||0;o.valor_total=q>0?Math.round(q*(+o.valor_medio||0)*100)/100:0} /* 10/12: saldo atual (R$) acompanha toda entrada/saída, como no MP */if(!DB.m[t].has(String(o._id))&&!o.criado_por)o.criado_por=meuUsuario()||usuario();
   const ag=new Date().toISOString();o['Modified Date']=ag;if(!o['Created Date'])o['Created Date']=ag;
-  DB.m[t].set(String(o._id),o);
+  DB.m[t].set(String(o._id),o);DB.rev=(DB.rev||0)+1;
   if(!SIM){DB.fila.push({tipo:t,id:String(o._id),dados:o,excluido:!!o.excluido,atualizado_em:ag,atualizado_por:usuario()});ls.set('gp_fila',DB.fila);enviarFila();cacheDepois()}
   try{window.FJK_RASCUNHO&&FJK_RASCUNHO.limpar()}catch(e){} /* salvou: apaga o rascunho do que estava sendo digitado */
   return o;
@@ -741,12 +741,12 @@ function relatorioPeriodoTanque(){const T0=new Set(all('lote').filter(l=>!l.excl
 /* Estoque de ração/insumos agrupado por produto (como no Meu Pescado: última data, quantidade total, %) */
 function insumosLote(l,de,ate){const id=String(l._id);const M=new Map();const add=(d,q,e)=>{if(de&&(d<de||d>ate))return;const k=String(e||'');const x=M.get(k)||{d:'',q:0,e};x.q+=q;if(d>x.d)x.d=d;M.set(k,x)};
   all('controleestoque').filter(c=>!c.excluido&&String(c.fk_lote)===id&&c.os_tipo_controle==='Nutrição').forEach(c=>add(d10(c.data),+c.quantidade_utilizada||0,c.fk_estoque));
-  all('nutri__o').filter(n=>!n.excluido&&String(n.fk_lote)===id&&!n.fk_controle_estoque).forEach(n=>add(d10(n.data),+n.quantidade||0,n.fk_estoque));
+  all('nutri__o').filter(n=>!n.excluido&&String(n.fk_lote)===id&&nutriSemCE(n)).forEach(n=>add(d10(n.data),+n.quantidade||0,n.fk_estoque));
   const rac=[],ins=[];[...M.values()].forEach(x=>{const E=get('estoque',x.e)||{};(E.os_tipo_estoque==='Ração'||!E.os_tipo_estoque?rac:ins).push([x.d,x.q,E.nome_estoque||'-'])});[rac,ins].forEach(A=>A.sort((a,b)=>b[0].localeCompare(a[0])));return {rac,ins}}
 /* Estoque consumido pelo lote como no Meu Pescado: o que o próprio lote consumiu + a parte herdada dos lotes de origem nas transferências − a parte levada nas saídas (proporcional) */
 function mixEstoqueLote(l,semCal){const X=linhasTransf();const memo=new Map();
   const own=id=>{const o=[];all('controleestoque').filter(c=>!c.excluido&&String(c.fk_lote)===id&&c.os_tipo_controle==='Nutrição').forEach(c=>o.push([d10(c.data),+c.quantidade_utilizada||0,String(c.fk_estoque||'')]));
-    all('nutri__o').filter(n=>!n.excluido&&String(n.fk_lote)===id&&!n.fk_controle_estoque).forEach(n=>o.push([d10(n.data),+n.quantidade||0,String(n.fk_estoque||'')]));
+    all('nutri__o').filter(n=>!n.excluido&&String(n.fk_lote)===id&&nutriSemCE(n)).forEach(n=>o.push([d10(n.data),+n.quantidade||0,String(n.fk_estoque||'')]));
     if(!semCal)all('calcario').filter(r=>!r.excluido&&String(r.fk_lote)===id).forEach(r=>o.push([d10(r.data),+r.quantidade||0,String(r.fk_estoque||'')]));return o};
   const kT=x=>x.data+'|1|'+String((x.pai&&x.pai['Created Date'])||x.r['Created Date']||'');
   const pfF=x=>x.racT&&x.racTr!=null?x.racTr/x.racT:(+x.r.porcentagem||+(x.pai||{}).porcentagem||0);
@@ -812,7 +812,7 @@ function relatorioDiarioGeral(){const st={d:hoje()};
   const tab=()=>{const d=st.d,hj=d===hoje();const no=(r)=>!r.excluido&&d10(r.data)===d;const LT=povoados().slice().sort((a,b)=>String(nomeT(a.fk_tanque)).localeCompare(String(nomeT(b.fk_tanque)),'pt',{numeric:true}));const TR=linhasTransf().filter(x=>x.data===d);
     return LT.map(l=>{const id=String(l._id);const s=(arr,f)=>{const v=arr.reduce((a,r)=>a+f(r),0);return arr.length?v:null};
       const rac=s(all('controleestoque').filter(r=>no(r)&&r.os_tipo_controle==='Nutrição'&&String(r.fk_lote)===id),r=>+r.quantidade_utilizada||0);
-      const rac2=s(all('nutri__o').filter(r=>no(r)&&String(r.fk_lote)===id&&!r.fk_controle_estoque&&r.valor_total!=null),r=>+r.quantidade||0);
+      const rac2=s(all('nutri__o').filter(r=>no(r)&&String(r.fk_lote)===id&&nutriSemCE(r)&&r.valor_total!=null),r=>+r.quantidade||0);
       const mort=s(all('mortalidade').filter(r=>no(r)&&String(r.fk_lote)===id),r=>+r.quantidade||+r.numero_peixes||0);
       const rec=s(TR.filter(x=>String(x.ld)===id&&String(x.la)!==id),x=>+x.pop||0),env=s(TR.filter(x=>String(x.la)===id&&String(x.ld)!==id),x=>+x.pop||0);
       const desp=s(all('lotevendidos').filter(r=>!r.excluido&&String(r.fk_lote)===id&&d10(r.data_despesca||r.data)===d),r=>+r.populacao||+r.populacao_despescada||0);
@@ -1239,8 +1239,8 @@ function consumoLote(id,ate,prof){
   if(prof>8)return[];const it=[];
   const tipoDe=c=>{if(c.os_tipo_controle==='Nutrição')return['r',1];if(c.os_tipo_controle==='Calagem')return['c',1];if(c.os_tipo_controle==='manejoAjustado'){const e=get('estoque',c.fk_estoque);return[e&&/calc|cal |calag/i.test((e.os_tipo||'')+' '+e.nome_estoque)&&!/ra[cç][aã]o/i.test(e.nome_estoque)?'c':'r',-1]}return null};
   all('controleestoque').filter(c=>String(c.fk_lote)===id).forEach(c=>{const k=tipoDe(c);const c0=tsN(c['Created Date']||c.data);if(k&&c0<ate)it.push({r:c,q:+c.quantidade_utilizada||0,t:k[0],s:k[1],f:1,c0})});
-  all('nutri__o').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'r',s:1,f:1,c0})});
-  all('calcario').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'c',s:1,f:1,c0})});
+  all('nutri__o').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&nutriSemCE(n)).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'r',s:1,f:1,c0})});
+  all('calcario').filter(n=>String(n.fk_lote)===id&&n.valor_total!=null&&!n['Created By']&&nutriSemCE(n)).forEach(n=>{const c0=tsN(n['Created Date']||n.data);if(c0<ate)it.push({r:n,q:+n.quantidade||0,t:'c',s:1,f:1,c0})});
   all('fluxocaixa').forEach(f=>(f.rateio||[]).filter(x=>String(x.l)===id).forEach(x=>{const c0=tsN(f['Created Date']||f.data_entrada);if(c0<ate)it.push({r:{data:f.data_cobranca||f.data_entrada,valor_total:+x.v||0},q:0,t:'v',cat:subcatDe(f)||f.os_categoria||'Outros',ds:f.descricao||'',s:1,f:1,c0})}));
   entradasDe(id).filter(e=>e.c<ate).forEach(e=>consumoLote(e.o,e.c,prof+1).forEach(x=>it.push(Object.assign({},x,{f:x.f*e.p,c0:e.c}))));
   const P=paisDe(id).filter(t=>ate===Infinity||t.c<ate-120000);
@@ -1714,7 +1714,7 @@ const bioIni=l=>{const p=+l.populacao_inicial;return p?(+l.biomassa_inicial||0)*
 /* biometria inicial como no Meu Pescado: a biometria do lote pai (povoamento); sem pai, calcula pela biomassa inicial *//* data de povoamento como no MP: a do lote pai (início do cultivo) */const dPovPai=l=>{const p=l.fk_lote_pai&&get('lote',l.fk_lote_pai);return d10((p&&(p.data_povoamento_tanque||p.data_recebimento))||l.data_povoamento_tanque||l.data_recebimento)};const bioIniMP=l=>{const pai=l.fk_lote_pai&&get('lote',l.fk_lote_pai);return pai&&+pai.biometria>0?+pai.biometria:bioIni(l)};
 function consumoPeriodo(l,de,ate){let q=0;const tipos={};const id=String(l._id);
   all('controleestoque').filter(c=>String(c.fk_lote)===id&&c.os_tipo_controle==='Nutrição').forEach(c=>{const d=d10(c.data);if(d>de&&d<=ate){q+=+c.quantidade_utilizada||0;tipos[c.fk_estoque]=(tipos[c.fk_estoque]||0)+(+c.quantidade_utilizada||0)}});
-  all('nutri__o').filter(n=>String(n.fk_lote)===id&&!n['Created By']&&!n.fk_controle_estoque).forEach(n=>{const d=d10(n.data);if(d>de&&d<=ate){q+=+n.quantidade||0;tipos[n.fk_estoque]=(tipos[n.fk_estoque]||0)+(+n.quantidade||0)}});
+  all('nutri__o').filter(n=>String(n.fk_lote)===id&&!n['Created By']&&nutriSemCE(n)).forEach(n=>{const d=d10(n.data);if(d>de&&d<=ate){q+=+n.quantidade||0;tipos[n.fk_estoque]=(tipos[n.fk_estoque]||0)+(+n.quantidade||0)}});
   const tp=Object.entries(tipos).sort((a,b)=>b[1]-a[1]).map(x=>(get('estoque',x[0])||{}).nome_estoque).filter(Boolean);return {q,tipos:tp}}
 /* Ração total como no Meu Pescado: ração atual do lote + ração que saiu com cada despesca/venda (lotevendidos.racao_fca) */function racaoTotal(l){const id=String(l._id);return (+l.racao_fca||0)+all('lotevendidos').filter(v=>!v.excluido&&String(v.fk_lote)===id).reduce((s,v)=>s+(+v.racao_fca||0),0)}
 function linhaLote(l){const I=ind(l);const bm=+l.biomassa||0,ct=+l.custo_total||0,fat=bm*(+l.preco_kg||0),pop=+l.populacao_atual||0;
@@ -2654,6 +2654,19 @@ function gXY(S,o={}){S=S.filter(s=>s.p&&s.p.some(q=>q.y!=null&&isFinite(q.y)));i
     if(s.pontos!==false)Q.forEach(q=>g+='<circle cx="'+X(q.x)+'" cy="'+Y(q.y)+'" r="3.5" fill="'+(q.cor||c)+'"><title>'+gEsc(s.n+' · '+(q.tt||fx(q.x))+': '+fy(q.y))+'</title></circle>')});
   return g+'</svg>'+(S.length>1||o.legenda?gLeg(S):'')}
 /* categorias com barras agrupadas e linhas sobrepostas: S=[{n,cor,v:[],tipo:'barra'|'linha',eixo:2}] */
+/* 12/12: colunas empilhadas por mês, como os gráficos do MP (só meses com dado; total no topo; cada parte com dica) */
+function gEmpMes(L,fd,fk,fv,fmt,o={}){const ML=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];const M=new Map(),T=new Map();
+  L.forEach(x=>{const v=+fv(x)||0;if(!v)return;const m=d10(fd(x)).slice(0,7);if(!m)return;const k=fk(x)||'Sem informação';if(!M.has(m))M.set(m,new Map());const mm=M.get(m);mm.set(k,(mm.get(k)||0)+v);T.set(k,(T.get(k)||0)+v)});
+  let meses=[...M.keys()].sort();if(!meses.length)return '<div class="vazio" style="padding:60px 0">Sem dados para exibir</div>';const n=meses.length;if(meses.length>12)meses=meses.slice(-12);
+  const keys=[...T.keys()].sort((a,b)=>T.get(b)-T.get(a));const tot=meses.map(m=>[...M.get(m).values()].reduce((a,b)=>a+b,0));
+  const W=o.W||560,H=o.alt||260,m={l:58,r:12,t:24,b:30};const mx=Math.max(...tot.map(t=>Math.max(t,0)),1)*1.12,mn=Math.min(0,...meses.map(mm=>[...M.get(mm).values()].filter(v=>v<0).reduce((a,b)=>a+b,0)));
+  const cw=(W-m.l-m.r)/meses.length,bw=Math.min(90,cw*.6),Y=v=>H-m.b-(v-mn)/(mx-mn)*(H-m.t-m.b);
+  let g='<div style="display:flex;justify-content:flex-end;font-size:11px;color:#667;margin:2px 0">Meses '+(n-meses.length+1)+'–'+n+' de '+n+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;font:11px sans-serif">';
+  for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4;g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#e6ebef"/><text x="'+(m.l-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" fill="#667">'+nf(v,0)+'</text>'}
+  meses.forEach((mes,i)=>{const x=m.l+cw*(i+.5)-bw/2;let pos=0,neg=0;keys.forEach((k,j)=>{const v=M.get(mes).get(k);if(!v)return;const a=v>=0?pos:neg,b=a+v;if(v>=0)pos=b;else neg=b;const y1=Y(Math.max(a,b)),y2=Y(Math.min(a,b));
+      g+='<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(y2-y1,.5)+'" fill="'+CORES_G[j%CORES_G.length]+'" stroke="#fff" stroke-width=".6"><title>'+gEsc(ML[+mes.slice(5,7)-1]+'/'+mes.slice(2,4)+' · '+k+': '+fmt(v))+'</title></rect>'});
+    g+='<text x="'+(x+bw/2)+'" y="'+(Y(Math.max(pos,0))-5)+'" text-anchor="middle" fill="#8a96a3" font-weight="700" font-size="10.5">'+gEsc(fmt(tot[i]))+'</text><text x="'+(x+bw/2)+'" y="'+(H-m.b+16)+'" text-anchor="middle" fill="#556">'+ML[+mes.slice(5,7)-1]+'/'+mes.slice(2,4)+'</text>'});
+  return g+'</svg>'}
 function gCat(cats,S,o={}){if(!cats.length||!S.some(s=>s.v.some(v=>v!=null&&v!==0)))return G_VAZIO;
   const W=o.W||900,rot=cats.length>8,H=(o.alt||300)+(rot?40:0),m={l:66,r:S.some(s=>s.eixo===2)?56:20,t:22,b:rot?80:40};
   const B=S.filter(s=>s.tipo!=='linha'),e1=S.filter(s=>s.eixo!==2),e2=S.filter(s=>s.eixo===2);
@@ -2740,7 +2753,7 @@ function telaGraficosRel(el){
     ['lo','Lote',()=>[...new Set(lotesT().map(l=>String(l.nome_lote||'').replace(/\s*\[.*$/,'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true})).map(x=>({v:x,t:x}))],['lt','Lote por tanque',()=>lotesT().map(l=>({v:l._id,t:l.nome_lote}))]];
   el.innerHTML='<div class="caixa"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between"><div style="display:flex;gap:8px;align-items:end"><div class="f"><label>De:</label><input type="date" id="grd" value="'+st.de+'"></div><div class="f"><label>Até:</label><input type="date" id="gra" value="'+st.ate+'"></div><button class="btn pq sec" id="gro" title="Visualizar gráficos ocultos">👁 Ocultos</button></div><div class="seg" id="grb">'+ABAS.map(a=>'<button data-a="'+a[0]+'">'+a[1]+'</button>').join('')+'</div></div><div class="form" style="margin-top:8px">'+FIL.map(f=>'<div class="f s3"><label>'+f[1]+'</label><div class="cx" data-f="'+f[0]+'"><span class="tx"></span></div></div>').join('')+'</div></div><div id="grg"></div>';
   const q=id=>el.querySelector(id);let verOcultos=false;
-  FIL.forEach(f=>criarCaixa(el.querySelector('[data-f="'+f[0]+'"]'),{opcoes:f[2](),valor:st.f[f[0]]||[],multi:true,ph:f[1],onChange:v=>{st.f[f[0]]=(v||[]).map(String);salva();des()}}));
+  /* 12/12: sem escolha = todos (mostra o nome do filtro, como no MP, em vez de "Nenhum") */FIL.forEach(f=>{const ops=f[2]();criarCaixa(el.querySelector('[data-f="'+f[0]+'"]'),{opcoes:ops,valor:st.f[f[0]]&&st.f[f[0]].length?st.f[f[0]]:null,multi:true,ph:f[1],onChange:v=>{v=(v||[]).map(String);st.f[f[0]]=v.length===ops.length?[]:(v.length?v:['__nenhum__']);salva();des()}})});
   const salva=()=>ls.set('gp_graf_rel',st);
   const aba=()=>{q('#grb').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.a===st.aba))};
   q('#grb').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.aba=b.dataset.a;salva();aba();des()});
@@ -2774,40 +2787,42 @@ function telaGraficosRel(el){
       /* Detalhes das saídas no formato do MP: Data · Valor · Porc. entrada · Estoque · Tipo · Quantidade · Valor médio */
       card('f3','Detalhes das saídas',S.length?'<div class="tw" style="max-height:360px;overflow:auto"><table class="t"><thead><tr><th>Data</th><th class="n">Valor</th><th class="n">Porc. entrada</th><th>Estoque</th><th>Tipo</th><th class="n">Quantidade</th><th class="n">Valor médio</th></tr></thead><tbody>'+S.sort((a,b)=>d10(b.data_cobranca||b.data_entrada).localeCompare(d10(a.data_cobranca||a.data_entrada))||(+a.valor||0)-(+b.valor||0)).map(f=>{const e=get('estoque',f.fk_estoque||ceF(f).fk_estoque);const q=e?qF(f):null;return '<tr><td>'+df(d10(f.data_cobranca||f.data_entrada))+'</td><td class="n">'+rs(f.valor)+'</td><td class="n">'+pc(tS?(+f.valor||0)/tS:0)+'</td><td>'+esc(e?e.nome_estoque:'-')+'</td><td>'+esc(e?(e.os_tipo_estoque||'-'):'-')+'</td><td class="n">'+(q?nf(q,2):'-')+'</td><td class="n">'+(q?rs((+f.valor||0)/q):'-')+'</td></tr>'}).join('')+'</tbody></table></div><p><b>Total:</b> '+rs(tS)+'</p>':G_VAZIO)}
     if(st.aba==='producao'){
-      const NU=[...all('controleestoque').filter(c=>!c.excluido&&c.os_tipo_controle==='Nutrição'&&c.fk_lote).map(c=>({l:c.fk_lote,e:c.fk_estoque,q:+c.quantidade_utilizada||0,d:c.data})),...all('nutri__o').filter(n=>!n.excluido&&!n['Created By']&&!n.fk_controle_estoque).map(n=>({l:n.fk_lote,e:n.fk_estoque,q:+n.quantidade||0,d:n.data}))].filter(x=>noP(x.d)&&tem('est',x.e)&&okLote(get('lote',x.l)));
-      card('p1','Ração consumida (kg) por tipo',barra('Ração',agrupa(NU,x=>nomeE(x.e),x=>x.q,20),kgF));
-      card('p2','Ração consumida (kg) por fornecedor',barra('Ração',agrupa(NU,x=>fornL(x.l),x=>x.q),kgF));
-      const MO=all('mortalidade').filter(m=>!m.excluido&&noP(m.data)&&okLote(get('lote',m.fk_lote)));
-      card('p3','Mortalidade coletada (un) por lote/tanque',barra('Mortalidade',agrupa(MO,m=>nomeL(m.fk_lote),m=>+m.quantidade),unF));
-      card('p4','Mortalidade coletada (un) por fornecedor',barra('Mortalidade',agrupa(MO,m=>fornL(m.fk_lote),m=>+m.quantidade),unF));
-      const TR=all('transferencia_tanque').filter(t=>!t.excluido&&noP(t.data)&&okLote(get('lote',t.fk_lote_antes)));
-      card('p5','Biomassa transferida (kg) por lote/tanque',barra('Biomassa',agrupa(TR,t=>nomeL(t.fk_lote_antes),t=>+t.biomassa_transferida),kgF));
-      card('p6','População transferida (un) por lote/tanque',barra('População',agrupa(TR,t=>nomeL(t.fk_lote_antes),t=>+t.populacao_transferida),unF));
-      const DS=all('lotevendidos').filter(v=>!v.excluido&&noP(v.data_despesca||v.data_venda)&&okLote(get('lote',v.fk_lote))&&tem('comp',v.fk_comprador));
-      card('p7','Biomassa despescada (kg) por lote/tanque',barra('Biomassa',agrupa(DS,nomeLV,v=>+v.biomassa),kgF));
-      card('p8','Biomassa despescada (kg) por fornecedor',barra('Biomassa',agrupa(DS,v=>fornL(v.fk_lote),v=>+v.biomassa),kgF));
-      card('p9','Biomassa despescada (kg) por comprador',barra('Biomassa',agrupa(DS,v=>nomeP(v.fk_comprador),v=>+v.biomassa),kgF));
-      const PV=all('lote').filter(l=>!l.excluido&&noP(l.data_povoamento_tanque||l.data_recebimento)&&okLote(l)&&!l.fk_lote_pai);
-      card('p10','Povoamento total (un) por lote/tanque',barra('Povoamento',agrupa(PV,l=>l.nome_lote,l=>+l.populacao_inicial),unF));
-      card('p11','Povoamento total (un) por fornecedor',barra('Povoamento',agrupa(PV,l=>nomeP(l.fk_parceiro),l=>+l.populacao_inicial),unF));
-      card('p12','Resultado (R$) por lote/tanque',barra('Resultado',agrupa(DS,nomeLV,v=>(+v.valor_venda||0)-(+v.custo_lote||0)),rsF));
-      card('p13','Povoamento total (kg) por lote/tanque',barra('Povoamento',agrupa(PV,l=>l.nome_lote,l=>+l.biomassa_inicial),kgF));
-      card('p14','Resultado (R$) por fornecedor',barra('Resultado',agrupa(DS,v=>fornL(v.fk_lote),v=>(+v.valor_venda||0)-(+v.custo_lote||0)),rsF));
-      card('p15','Resultado (R$) por comprador',barra('Resultado',agrupa(DS,v=>nomeP(v.fk_comprador),v=>(+v.valor_venda||0)-(+v.custo_lote||0)),rsF))}
+      /* 12/12: igual ao MP — cada gráfico mostra os meses do período em colunas empilhadas pelo grupo (tipo, fornecedor, lote, comprador) */
+      const kgF0=v=>nf(v,0)+' kg',kg2=v=>nf(v,2)+' kg',un0=v=>nf(v,0)+' un',rs2=v=>rs(v);
+      const NU=[...all('controleestoque').filter(c=>!c.excluido&&c.os_tipo_controle==='Nutrição'&&c.fk_lote).map(c=>({l:c.fk_lote,e:c.fk_estoque,q:+c.quantidade_utilizada||0,d:c.data})),...all('nutri__o').filter(n=>!n.excluido&&!n['Created By']&&nutriSemCE(n)).map(n=>({l:n.fk_lote,e:n.fk_estoque,q:+n.quantidade||0,d:n.data}))].filter(x=>noP(x.d)&&tem('est',x.e)&&okLote(get('lote',x.l)));
+      card('p1','Ração consumida (kg) por tipo',gEmpMes(NU,x=>x.d,x=>nomeE(x.e),x=>x.q,kgF0));
+      card('p2','Ração consumida (kg) por fornecedor',gEmpMes(NU,x=>x.d,x=>fornL(x.l),x=>x.q,kgF0));
+      /* mortalidade "coletada" (como no MP: não entra o esvaziamento de tanque nem a estimada) */
+      const MO=all('mortalidade').filter(m=>!m.excluido&&m.coletada===true&&noP(m.data)&&okLote(get('lote',m.fk_lote)));
+      card('p3','Mortalidade coletada (un) por lote/tanque',gEmpMes(MO,m=>m.data,m=>nomeL(m.fk_lote),m=>+m.quantidade,un0));
+      card('p4','Mortalidade coletada (un) por fornecedor',gEmpMes(MO,m=>m.data,m=>fornL(m.fk_lote),m=>+m.quantidade,un0));
+      /* transferência: cada uma tem o registro "Pai" (origem) e o "Filho" (destino); conta só o Pai, como no MP */
+      const TR=all('transferencia_tanque').filter(t=>!t.excluido&&t.os_pai_filho!=='Filho'&&noP(t.data)&&okLote(get('lote',t.fk_lote_antes)));
+      card('p5','Biomassa transferida (kg) por lote/tanque',gEmpMes(TR,t=>t.data,t=>nomeL(t.fk_lote_antes),t=>+t.biomassa_transferida,kg2));
+      card('p6','População transferida (un) por lote/tanque',gEmpMes(TR,t=>t.data,t=>nomeL(t.fk_lote_antes),t=>+t.populacao_transferida,un0));
+      const DS=all('lotevendidos').filter(v=>!v.excluido&&noP(v.data_despesca||v.data_venda)&&okLote(get('lote',v.fk_lote))&&tem('comp',v.fk_comprador));const dD=v=>v.data_despesca||v.data_venda;
+      card('p7','Biomassa despescada (kg) por lote/tanque',gEmpMes(DS,dD,nomeLV,v=>+v.biomassa,kg2));
+      card('p8','Biomassa despescada (kg) por fornecedor',gEmpMes(DS,dD,v=>fornL(v.fk_lote),v=>+v.biomassa,kg2));
+      card('p9','Biomassa despescada (kg) por comprador',gEmpMes(DS,dD,v=>nomeP(v.fk_comprador),v=>+v.biomassa,kg2));
+      const PV=all('lote').filter(l=>!l.excluido&&noP(l.data_povoamento_tanque||l.data_recebimento)&&okLote(l)&&!l.fk_lote_pai);const dP=l=>l.data_povoamento_tanque||l.data_recebimento;
+      card('p10','Povoamento total (un) por lote/tanque',gEmpMes(PV,dP,l=>l.nome_lote,l=>+l.populacao_inicial,un0));
+      card('p11','Povoamento total (un) por fornecedor',gEmpMes(PV,dP,l=>nomeP(l.fk_parceiro),l=>+l.populacao_inicial,un0));
+      const res=v=>(+v.valor_venda||0)-(+v.custo_lote||0);
+      card('p12','Resultado (R$) por lote/tanque',gEmpMes(DS,dD,nomeLV,res,rs2));
+      card('p13','Povoamento total (kg) por lote/tanque',gEmpMes(PV,dP,l=>l.nome_lote,l=>+l.biomassa_inicial,kg2));
+      card('p14','Resultado (R$) por fornecedor',gEmpMes(DS,dD,v=>fornL(v.fk_lote),res,rs2));
+      card('p15','Resultado (R$) por comprador',gEmpMes(DS,dD,v=>nomeP(v.fk_comprador),res,rs2))}
     if(st.aba==='custos'){
+      /* 12/12: igual ao MP — 5 gráficos por mês, empilhados por produto/categoria; "Investimentos" não entra no custo de produção */
+      const kgF0=v=>nf(v,0)+' kg',rs0=v=>'R$ '+nf(v,0),rs2=v=>rs(v);
       const EN=all('controleestoque').filter(c=>!c.excluido&&c.os_tipo_controle==='Entrada'&&noP(c.data)&&tem('est',c.fk_estoque)&&tem('forn',c.fk_parceiro));const rac=c=>(get('estoque',c.fk_estoque)||{}).os_tipo_estoque==='Ração';
-      card('c1','Ração comprada (kg)',barra('Ração comprada',porMes(EN.filter(rac),c=>c.data,c=>+c.quantidade_utilizada),kgF));
-      card('c2','Ração comprada (R$)',barra('Ração comprada',porMes(EN.filter(rac),c=>c.data,c=>+c.valor_total),rsF));
-      card('c3','Insumos adquiridos (R$)',barra('Insumos',porMes(EN,c=>c.data,c=>+c.valor_total),rsF));
-      const EX=FC.filter(f=>f.os_tipo_fluxo==='Saída'&&(f.os_categoria||'')!=='Estoque'&&!f['quantidade/comprador']&&tem('forn',f.fk_parceiro));
-      const [m1,v1]=porMes(EN,c=>c.data,c=>+c.valor_total),[,v2]=porMes(EX,f=>f.data_cobranca||f.data_entrada,f=>+f.valor);
-      card('c4','Custo de produção total (R$) - Insumos e custos extras',gCat(m1,[{n:'Insumos',v:v1,fmt:rsF},{n:'Custos extras',v:v2,fmt:rsF},{n:'Total',tipo:'linha',v:v1.map((x,i)=>x+v2[i]),fmt:rsF,cor:'#233d43'}],{W:560,alt:260,fy:v=>nf(v,0)}));
-      card('c5','Custos lote (R$) por categoria - custos extras',barra('Custos extras',agrupa(EX,f=>subcatDe(f)||f.os_categoria,f=>+f.valor,20),rsF));
-      card('c6','Faturamento (R$) por lote/tanque',barra('Faturamento',agrupa(LV,nomeLV,v=>+v.valor_venda),rsF));
-      card('c7','Faturamento (R$) por comprador',barra('Faturamento',agrupa(LV,v=>nomeP(v.fk_comprador),v=>+v.valor_venda),rsF));
-      card('c8','Faturamento (R$) por fornecedor',barra('Faturamento',agrupa(LV,v=>fornL(v.fk_lote),v=>+v.valor_venda),rsF));
-      const PV=all('lote').filter(l=>!l.excluido&&noP(l.data_povoamento_tanque||l.data_recebimento)&&okLote(l)&&!l.fk_lote_pai);
-      card('c9','Custo de povoamento (R$) por fornecedor',barra('Custo de povoamento',agrupa(PV,l=>nomeP(l.fk_parceiro),l=>+l.custo_povoamento||0),rsF))}
+      card('c1','Ração comprada (kg)',gEmpMes(EN.filter(rac),c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.quantidade_utilizada,kgF0));
+      card('c2','Ração comprada (R$)',gEmpMes(EN.filter(rac),c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.valor_total,rs0));
+      card('c3','Insumos adquiridos (R$)',gEmpMes(EN,c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.valor_total,rs0));
+      const SA=FC.filter(f=>f.os_tipo_fluxo==='Saída'&&(f.os_categoria||'')!=='Investimentos'&&tem('forn',f.fk_parceiro));const dF=f=>f.data_cobranca||f.data_entrada;const catF=f=>subcatDe(f)||f.os_categoria||'Sem categoria';
+      card('c4','Custo de produção total (R$) - Insumos e custos extras',gEmpMes(SA,dF,catF,f=>+f.valor,rs0));
+      const EX=SA.filter(f=>(f.os_categoria||'')!=='Estoque'&&!f.fk_estoque&&!f.fk_controle_estoque&&!f['quantidade/comprador']);
+      card('c5','Custos lote (R$) por categoria - custos extras',gEmpMes(EX,dF,catF,f=>+f.valor,rs2))}
     q('#grg').innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;margin-top:12px">'+C.map(([id,tit,html],i)=>oc.has(id)&&!verOcultos?'':'<div class="caixa" style="margin:0'+(oc.has(id)?';opacity:.55':'')+'"><div style="display:flex;justify-content:space-between;gap:8px"><h4 style="margin:0">'+tit+'</h4><span style="white-space:nowrap"><button class="btn pq sec" data-oc="'+id+'" title="'+(oc.has(id)?'Mostrar':'Ocultar')+' gráfico">'+(oc.has(id)?'👁':'🙈')+'</button> <b class="tg">'+(i+1)+'</b></span></div>'+html+'</div>').join('')+'</div>';
     q('#grg').querySelectorAll('[data-oc]').forEach(b=>b.onclick=()=>{const o=GR_OCULTOS();const k=b.dataset.oc;o.has(k)?o.delete(k):o.add(k);ls.set('gp_graf_ocultos',[...o]);des()})};
   aba();carregar()}
@@ -2882,6 +2897,12 @@ function telaNutricao(el){if(NUTV==='lanc')return telaNutricaoLanc(el);
     else{const u=ult(l);if(!u)return aviso('Este tanque não tem nutrição lançada.',true);excluirNutricao(u)}},true)}
 }
 const nutriImportada=r=>!!(r['Created By']||r.fk_controle_estoque);
+/* 12/12: nutrição "solta" = sem saída própria no controle de estoque. Uma nutrição lançada no site que também existe no MP
+   (mesmo lote, data, quantidade e produto) já está no controle de estoque importado: não pode contar duas vezes nos relatórios. */
+const nutriSemCE=(()=>{let ck='',K=null;return n=>{if(n.fk_controle_estoque&&[].concat(n.fk_controle_estoque).length)return false;
+  const c=DB.m.controleestoque,u=DB.m.nutri__o,k=c.size+'|'+u.size+'|'+(DB.rev||0);
+  if(k!==ck){ck=k;K=new Set();c.forEach(x=>{if(!x.excluido&&x.os_tipo_controle==='Nutrição'&&x.fk_lote)K.add([x.fk_lote,d10(x.data),(+x.quantidade_utilizada||0).toFixed(3),x.fk_estoque].join('|'))})}
+  return !K.has([n.fk_lote,d10(n.data),(+n.quantidade||0).toFixed(3),n.fk_estoque].join('|'))}})();
 async function lancamentosNutricaoLote(l){
   const j=janela('Lançamentos de nutrição – '+nomeT(l.fk_tanque)+' · '+l.nome_lote,'<div class="tw" id="lnb" style="max-height:60vh;overflow:auto"><div class="vazio">Buscando…</div></div>',{larga:1});
   const pinta=async()=>{let L=await buscarNutricao({lote:l._id});L=L.filter(n=>String(n.fk_lote)===String(l._id)&&!n.excluido);
