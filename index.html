@@ -56,7 +56,7 @@ main{padding:0}
 .caixa{background:#fff;border:1px solid var(--lin);border-radius:12px;padding:12px;margin-bottom:14px}
 .caixa h3{margin:0 0 10px;font-size:15px;color:var(--az)}
 .filtros{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin-bottom:6px}
-.filtros .cx,.filtros .f input{min-height:34px;padding:5px 9px;font-size:14px}.filtros .f{gap:0}
+.filtros .cx,.filtros .f input{min-height:34px;padding:5px 9px;font-size:14px}.filtros .f{gap:0}.filtros .fper{display:flex;align-items:center;gap:6px;flex:0 1 auto!important;border:1px solid #b9cdd8;border-radius:8px;padding:2px 8px;background:#f4f9fc}.filtros .fper .fpl{font-size:13px;font-weight:600;color:#0c4761;white-space:nowrap}.filtros .fper input{min-height:30px;padding:4px 8px;font-size:14px;width:128px;border:1px solid #cfdde6;border-radius:6px;background:#fff}@media(max-width:700px){.filtros .fper{flex:1 1 100%!important}.filtros .fper input{flex:1;width:auto}}
 .filtros>*{flex:1 1 150px}
 @media(max-width:600px){.filtros>*{flex:1 1 calc(50% - 8px)}}
 .exp{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
@@ -1622,7 +1622,7 @@ function tabela(el,cfg){if(semValores()&&Array.isArray(cfg.colunas))cfg=Object.a
   const est=ESTADOS[cfg.titulo]||(ESTADOS[cfg.titulo]={ord:cfg.ord??null,dir:cfg.dir??-1,f:{},de:cfg.periodo?(cfg.periodo.de||somaDias(hoje(),-30)):'',ate:cfg.periodo?(cfg.periodo.ate||hoje()):''});
   el.innerHTML=(cfg.acoes?'<div class="acoes">'+cfg.acoes+'</div>':'')+'<div class="filtros" id="fl"></div><div class="exp"><button class="btn pdf" data-x="pdf">'+IC.pdf+'PDF</button><button class="btn foto" data-x="foto">'+IC.foto+'Foto</button><button class="btn xls" data-x="xls">'+IC.xls+'Excel</button></div><div id="tx"></div><div id="tb"></div>';
   const fl=el.querySelector('#fl');const caixas={};
-  if(cfg.periodo){fl.insertAdjacentHTML('beforeend','<div class="f"><input class="dt" id="pde" value="'+est.de+'" title="De"></div><div class="f"><input class="dt" id="pat" value="'+est.ate+'" title="Até"></div>');ativarCampos(fl);
+  if(cfg.periodo){fl.insertAdjacentHTML('beforeend','<div class="fper" title="Período"><span class="fpl">📅 De</span><input class="dt" id="pde" value="'+est.de+'" title="De"><span class="fpl">até</span><input class="dt" id="pat" value="'+est.ate+'" title="Até"></div>');ativarCampos(fl);
     fl.querySelector('#pde').onchange=e=>{est.de=e.target.value;pintar()};fl.querySelector('#pat').onchange=e=>{est.ate=e.target.value;pintar()}}
   const base=()=>{let L=cfg.linhas();if(cfg.periodo)L=L.filter(r=>{const d=d10(cfg.periodo.f(r));return(!est.de||d>=est.de)&&(!est.ate||d<=est.ate)});return L};
   const valsF=(fd,r)=>{const v=fd.f(r);return(Array.isArray(v)?(v.length?v:[null]):[v]).map(x=>x==null||x===''?'(Sem informação)':String(x))};
