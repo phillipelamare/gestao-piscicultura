@@ -2892,7 +2892,7 @@ async function pdfControleRacao(){try{
   doc.autoTable({startY:39,margin:{top:14,left:8,right:8},head:[['Tanque','Total de ração\natual*','Total de ração**','Povoamento','Dias de cultivo','Biometria']],
     body:L.map(x=>[x[0],nf(x[1],2)+' kg',nf(x[2],2)+' kg',df(x[3]),nf(x[4])+' dias',nf(x[5],2)+' g']),
     foot:[['Médias',nf(sa/n,2)+' kg',nf(st/n,2)+' kg','-','-','-'],['Totais',nf(sa,2)+' kg',nf(st,2)+' kg','-','-','-']],
-    /* como no PDF do MP: letra maior e linhas mais altas; cabeçalho das colunas, logo e título só na 1ª página; Médias e Totais só no fim */showHead:'firstPage',showFoot:'lastPage',
+    /* como no PDF do MP (13/12): letra maior e linhas mais altas; cabeçalho das colunas, logo e título só na 1ª página; Médias e Totais só no fim */showHead:'firstPage',showFoot:'lastPage',
     theme:'plain',styles:{fontSize:10,halign:'center',valign:'middle',textColor:[40,50,60],cellPadding:2.4,minCellHeight:9.6},headStyles:{textColor:[120,128,136],fontStyle:'normal',fontSize:10},footStyles:{fillColor:[240,244,247],textColor:[11,90,130],fontStyle:'normal',minCellHeight:8},
     willDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}}});
   const y=doc.lastAutoTable.finalY+12;doc.setFontSize(8);doc.setTextColor(140);doc.text('*Total de ração atual - Quantidade de ração que possui atualmente no lote',8,y);doc.text('**Total de ração - Quantidade de ração que possui atualmente no lote + lotes vendidos',8,y+4);
