@@ -2658,7 +2658,9 @@ function gXY(S,o={}){S=S.filter(s=>s.p&&s.p.some(q=>q.y!=null&&isFinite(q.y)));i
 function gEmpMes(L,fd,fk,fv,fmt,o={}){const ML=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];const M=new Map(),T=new Map();
   L.forEach(x=>{const v=+fv(x)||0;if(!v)return;const m=d10(fd(x)).slice(0,7);if(!m)return;const k=fk(x)||'Sem informação';if(!M.has(m))M.set(m,new Map());const mm=M.get(m);mm.set(k,(mm.get(k)||0)+v);T.set(k,(T.get(k)||0)+v)});
   let meses=[...M.keys()].sort();if(!meses.length)return '<div class="vazio" style="padding:60px 0">Sem dados para exibir</div>';const n=meses.length;if(meses.length>12)meses=meses.slice(-12);
-  const keys=[...T.keys()].sort((a,b)=>T.get(b)-T.get(a));const tot=meses.map(m=>[...M.get(m).values()].reduce((a,b)=>a+b,0));
+  const keys=[...T.keys()].sort((a,b)=>T.get(b)-T.get(a));let tot=meses.map(m=>[...M.get(m).values()].reduce((a,b)=>a+b,0));
+  /* resultado (como no MP): só as partes positivas viram coluna; o rótulo é o saldo do mês quando positivo, senão a soma das partes positivas */
+  if(o.soPos){tot=meses.map((m,i)=>{const p=[...M.get(m).values()].filter(v=>v>0).reduce((a,b)=>a+b,0);return tot[i]>0?tot[i]:p});meses.forEach(m=>{const mm=M.get(m);[...mm.keys()].forEach(k=>{if(mm.get(k)<=0)mm.delete(k)})})}
   const W=o.W||560,H=o.alt||260,m={l:58,r:12,t:24,b:30};const mx=Math.max(...tot.map(t=>Math.max(t,0)),1)*1.12,mn=Math.min(0,...meses.map(mm=>[...M.get(mm).values()].filter(v=>v<0).reduce((a,b)=>a+b,0)));
   const cw=(W-m.l-m.r)/meses.length,bw=Math.min(90,cw*.6),Y=v=>H-m.b-(v-mn)/(mx-mn)*(H-m.t-m.b);
   let g='<div style="display:flex;justify-content:flex-end;font-size:11px;color:#667;margin:2px 0">Meses '+(n-meses.length+1)+'–'+n+' de '+n+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;font:11px sans-serif">';
@@ -2808,18 +2810,18 @@ function telaGraficosRel(el){
       card('p10','Povoamento total (un) por lote/tanque',gEmpMes(PV,dP,l=>l.nome_lote,l=>+l.populacao_inicial,un0));
       card('p11','Povoamento total (un) por fornecedor',gEmpMes(PV,dP,l=>nomeP(l.fk_parceiro),l=>+l.populacao_inicial,un0));
       const res=v=>(+v.valor_venda||0)-(+v.custo_lote||0);
-      card('p12','Resultado (R$) por lote/tanque',gEmpMes(DS,dD,nomeLV,res,rs2));
+      card('p12','Resultado (R$) por lote/tanque',gEmpMes(DS,dD,nomeLV,res,rs2,{soPos:1}));
       card('p13','Povoamento total (kg) por lote/tanque',gEmpMes(PV,dP,l=>l.nome_lote,l=>+l.biomassa_inicial,kg2));
-      card('p14','Resultado (R$) por fornecedor',gEmpMes(DS,dD,v=>fornL(v.fk_lote),res,rs2));
-      card('p15','Resultado (R$) por comprador',gEmpMes(DS,dD,v=>nomeP(v.fk_comprador),res,rs2))}
+      card('p14','Resultado (R$) por fornecedor',gEmpMes(DS,dD,v=>fornL(v.fk_lote),res,rs2,{soPos:1}));
+      card('p15','Resultado (R$) por comprador',gEmpMes(DS,dD,v=>nomeP(v.fk_comprador),res,rs2,{soPos:1}))}
     if(st.aba==='custos'){
-      /* 12/12: igual ao MP — 5 gráficos por mês, empilhados por produto/categoria; "Investimentos" não entra no custo de produção */
+      /* 12/12: igual ao MP — 5 gráficos por mês, empilhados por produto/categoria */
       const kgF0=v=>nf(v,0)+' kg',rs0=v=>'R$ '+nf(v,0),rs2=v=>rs(v);
       const EN=all('controleestoque').filter(c=>!c.excluido&&c.os_tipo_controle==='Entrada'&&noP(c.data)&&tem('est',c.fk_estoque)&&tem('forn',c.fk_parceiro));const rac=c=>(get('estoque',c.fk_estoque)||{}).os_tipo_estoque==='Ração';
       card('c1','Ração comprada (kg)',gEmpMes(EN.filter(rac),c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.quantidade_utilizada,kgF0));
       card('c2','Ração comprada (R$)',gEmpMes(EN.filter(rac),c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.valor_total,rs0));
       card('c3','Insumos adquiridos (R$)',gEmpMes(EN,c=>c.data,c=>nomeE(c.fk_estoque),c=>+c.valor_total,rs0));
-      const SA=FC.filter(f=>f.os_tipo_fluxo==='Saída'&&(f.os_categoria||'')!=='Investimentos'&&tem('forn',f.fk_parceiro));const dF=f=>f.data_cobranca||f.data_entrada;const catF=f=>subcatDe(f)||f.os_categoria||'Sem categoria';
+      const SA=FC.filter(f=>f.os_tipo_fluxo==='Saída'&&!f.fazenda&&tem('forn',f.fk_parceiro));/* despesa marcada "da fazenda" (não rateada aos lotes) não entra no custo de produção, como no MP */const dF=f=>f.data_cobranca||f.data_entrada;const catF=f=>subcatDe(f)||f.os_categoria||'Sem categoria';
       card('c4','Custo de produção total (R$) - Insumos e custos extras',gEmpMes(SA,dF,catF,f=>+f.valor,rs0));
       const EX=SA.filter(f=>(f.os_categoria||'')!=='Estoque'&&!f.fk_estoque&&!f.fk_controle_estoque&&!f['quantidade/comprador']);
       card('c5','Custos lote (R$) por categoria - custos extras',gEmpMes(EX,dF,catF,f=>+f.valor,rs2))}
