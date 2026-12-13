@@ -1281,7 +1281,7 @@ async function carregarHistLote(l){const id=String(l._id);if(SIM||HIST_LOTE.has(
   try{for(const t of PESADOS){let de=0;const pg=1000;while(true){const{data,error}=await DB.sb.from('registros').select('id,dados').eq('tipo',t).eq('excluido',false).eq('dados->>fk_lote',id).range(de,de+pg-1);if(error)throw error;data.forEach(r=>DB.m[t].set(r.id,Object.assign(r.dados,{_id:r.id})));if(data.length<pg)break;de+=pg}}HIST_LOTE.add(id)}catch(e){aviso('Não foi possível buscar o histórico completo do lote: '+e.message,true)}}
 async function relatorioCustosLote(l){
   if(!SIM){const ids=[...origensDe(String(l._id),0)].filter(i=>!HIST_LOTE.has(i));if(ids.length){aviso('Buscando o histórico completo do lote…');for(const i of ids)await carregarHistLote({_id:i})}}
-  const t=get('viveiros',l.fk_tanque)||{};const a=+t['tamanho_m²']||0;const I=ind(l);const dias=Math.max(1,I.dc||0);const K=custosDoLote(l);const ha=a/10000;
+  const t=get('viveiros',l.fk_tanque)||{};const a=+t['tamanho_m²']||0;const I=ind(l);/* o MP conta o período do relatório de custos incluindo o dia do povoamento (ex.: 332 dias de cultivo → 333 dias) */const dias=Math.max(1,(I.dc||0)+1);const K=custosDoLote(l);const ha=a/10000;
   const cultivo=K.sR+K.sC,variavel=K.sV+K.outros;const mort=all('mortalidade').filter(m=>String(m.fk_lote)===String(l._id)).reduce((s,m)=>s+(+m.quantidade||+m.quantidade_mortalidade||0),0);
   const bini=+l.biomassa_inicial||0,pini=+l.populacao_inicial||0;
   const bl=(tit,pares)=>'<div class="rcb"><h4>'+tit+'</h4><div class="rcg">'+pares.map(p=>'<div><small>'+p[0]+'</small><b>'+p[1]+'</b></div>').join('')+'</div></div>';
