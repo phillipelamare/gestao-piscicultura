@@ -2875,13 +2875,18 @@ function historicoNutricao(tanqueId){
   let L=[];const g=id=>j.el.querySelector(id);
   const obsN=n=>{const o=String(n.observacoes||'').trim();return /^Importado do Meu Pescado/i.test(o)?'':o};
   const tsN=n=>{const t=String(n.data||'');if(/T/.test(t)){const d=new Date(t);if(!isNaN(d))return d.toISOString()}return t.slice(0,10)+'T03:00:00.000Z'};
-  const lotes=()=>{const t=g('#ht').value;const atual=povoados().find(l=>String(l.fk_tanque)===String(t));const o=[];if(atual)o.push({v:atual._id,t:atual.nome_lote+' (atual)'});o.push({v:'',t:'Todos os lotes'});g('#hl').innerHTML=o.map(x=>'<option value="'+esc(x.v)+'">'+esc(x.t)+'</option>').join('')};
-  const filtrar=async()=>{if(!g('#ht').value){g('#hb').innerHTML='<div class="vazio">Selecione o tanque.</div>';return}g('#hb').innerHTML='<div class="vazio">Buscando…</div>';const lo=g('#hl').value;L=(await buscarNutricao({tanque:g('#ht').value,de:g('#hd').value||null,ate:g('#ha').value||null})).filter(n=>!lo||String(n.fk_lote)===lo).sort((a,b)=>tsN(b).localeCompare(tsN(a))||String(a['Created Date']||'').localeCompare(String(b['Created Date']||'')));
+  /* filtro de lote (13/12, pedido do Dr.): lista todos os lotes que já passaram pelo tanque (Lote 01, Lote 02…); abre no lote atual */
+  let TODOS=[],TQ=null;const nomeLo=n=>nomeL(n.fk_lote)||'Sem lote';
+  const lotes=sel=>{const t=g('#ht').value;const atual=povoados().find(l=>String(l.fk_tanque)===String(t));const an=atual?atual.nome_lote:null;const nomes=[...new Set(TODOS.map(nomeLo))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));if(an&&!nomes.includes(an))nomes.push(an);
+    const o=[{v:'',t:'Todos os lotes'}].concat(nomes.map(n=>({v:n,t:n+(n===an?' (atual)':'')})));const v=sel!==undefined?sel:(an||'');g('#hl').innerHTML=o.map(x=>'<option value="'+esc(x.v)+'"'+(x.v===v?' selected':'')+'>'+esc(x.t)+'</option>').join('')};
+  const filtrar=async()=>{if(!g('#ht').value){g('#hb').innerHTML='<div class="vazio">Selecione o tanque.</div>';return}g('#hb').innerHTML='<div class="vazio">Buscando…</div>';
+    if(TQ!==g('#ht').value){TQ=g('#ht').value;TODOS=await buscarNutricao({tanque:TQ});lotes()}
+    const lo=g('#hl').value,de=g('#hd').value,ate=g('#ha').value;L=TODOS.filter(n=>(!lo||nomeLo(n)===lo)&&(!de||d10(n.data)>=de)&&(!ate||d10(n.data)<=ate)).sort((a,b)=>tsN(b).localeCompare(tsN(a))||String(a['Created Date']||'').localeCompare(String(b['Created Date']||'')));
     if(!L.length){g('#hb').innerHTML='<div class="vazio">Nenhuma nutrição no período.</div>';return}
     g('#hb').innerHTML='<table class="t"><thead><tr><th>Tanque</th><th>Produto/Mistura</th><th class="n">Quantidade</th><th>Data</th><th>Responsável</th><th>Observações</th></tr></thead><tbody>'+L.map(n=>'<tr><td>'+esc(nomeT(n.fk_tanque))+'</td><td>'+esc(nomeE(n.fk_estoque))+'</td><td class="n">'+nf(n.quantidade,2)+' kg</td><td>'+df(d10(n.data))+'</td><td>'+esc(nomeU(n.fk_responsavel)||'')+'</td><td>'+esc(obsN(n)||'-')+'</td></tr>').join('')+'</tbody><tfoot><tr><td colspan="2"><b>'+L.length+' lançamento(s)</b></td><td class="n"><b>'+nf(L.reduce((a,n)=>a+(+n.quantidade||0),0),2)+' kg</b></td><td colspan="3"></td></tr></tfoot></table>'};
-  g('#hf').onclick=filtrar;g('#ht').onchange=()=>{lotes();filtrar()};g('#hl').onchange=filtrar;
+  g('#hf').onclick=filtrar;g('#ht').onchange=filtrar;g('#hd').onchange=filtrar;g('#ha').onchange=filtrar;g('#hl').onchange=filtrar;
   g('#hx').onclick=async()=>{if(!L.length)await filtrar();if(!L.length)return;const tn=(get('viveiros',g('#ht').value)||{}).nome_tanque||'';await baixarXlsx('Relatório de nutrição - '+tn+' '+nomeArqData(hoje()),'Relatório de nutrição',[['Tanque','Produto/ Mistura','Quantidade (kg)','Data','Responsável','Observações'],...L.map(n=>[nomeT(n.fk_tanque),nomeE(n.fk_estoque),nf(n.quantidade,2),df(d10(n.data)),nomeU(n.fk_responsavel)||'',obsN(n)])])};
-  lotes();filtrar()}
+  filtrar()}
 
 /* Controle de ração (PDF) */
 const linhasControleRacao=()=>lotesOrdenados().map(l=>{const at=+l.racao_fca||0;const vend=all('lotevendidos').filter(v=>!v.excluido&&String(v.fk_lote)===String(l._id)).reduce((a,v)=>a+(+v.racao_fca||0),0);return [nomeT(l.fk_tanque),at,at+vend,dPovPai(l),ind(l).dc,+l.biometria||0]});
