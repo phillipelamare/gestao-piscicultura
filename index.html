@@ -4921,10 +4921,10 @@ function vdSitTag(t){if(!t)return '';if(t.aberto<=0.004)return tg('Quitada',{Qui
 const vdSitVenda=v=>vdSitTag(vdTitulos(v.clienteId).find(x=>x.ref===v.id));
 /* número do título: sequência do banco (vd_proximo_titulo) assim que houver internet */
 async function vdNumerar(){if(SIM||!DB.sb||!navigator.onLine||vdNumerar.ocup)return;vdNumerar.ocup=true;
-  /* In Natura: sequência do banco (vd_proximo_titulo); Bandas: sequência própria, a partir do maior número já usado (inclusive excluídas) */
+  /* sequências do banco, uma para cada setor: In Natura = vd_proximo_titulo; Bandas = vb_proximo_titulo (começa no 1). Sem resposta do banco, usa o maior número já usado + 1 */
   try{for(const pre of ['vd_','vb_']){const T=pre+'vendas',sem=all(T).filter(v=>!v.num);
     for(const v of sem.sort((a,b)=>String(a.registradoEm||'').localeCompare(String(b.registradoEm||'')))){let n=null;
-      if(pre==='vd_'){const r=await DB.sb.rpc('vd_proximo_titulo');if(!r.error&&r.data!=null)n=Number(r.data)}
+      {const r=await DB.sb.rpc(pre==='vd_'?'vd_proximo_titulo':'vb_proximo_titulo');if(!r.error&&r.data!=null)n=Number(r.data)}
       if(n==null){n=Math.max(0,...[...DB.m[T].values()].map(x=>+x.num||0))+1}const at=get(T,v.id);if(at&&!at.num){at.num=n;salvar(T,at)}}}}catch(e){}vdNumerar.ocup=false}
 document.addEventListener('gp-conexao',()=>vdNumerar());
 function cssVd(){if($('#cssVd'))return;const s=document.createElement('style');s.id='cssVd';s.textContent=
