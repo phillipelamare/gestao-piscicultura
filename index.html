@@ -5713,7 +5713,7 @@ function vdApurar(id,ini){const c=vdCad(true),d=vdPor(c.despescas,id)||{id,ini,f
     ...(()=>{const base=A||S,p=base?dif/base*100:0;if(!A&&!S)return {cor:'',sentido:''};
       if(p<-0.5)return {cor:'amar',sentido:'VENDIDO A MAIS — saída '+vdKg(-dif)+' kg acima do despescado. Conferir bags não lançados.'};
       if(p>3)return {cor:'verm',sentido:'QUEBRA ACIMA DE 3% — '+vdKg(dif)+' kg do despescado sem saída registrada. Conferir pesadas dos clientes.'};
-      return {cor:'',sentido:Math.abs(dif)<0.0005?'Sem diferença entre o despescado e a saída.':dif>0?'Despescado '+vdKg(dif)+' kg acima da saída (vendas + doações) — '+(p<0.5?'equilibrado':'dentro da quebra normal')+'.':'Saída '+vdKg(-dif)+' kg acima do despescado — dentro da faixa de equilíbrio.'}})(),
+      return {cor:'',sentido:Math.abs(dif)<0.0005?'Sem diferença entre o despescado e a saída.':dif>0?'Despescado '+vdKg(dif)+' kg acima do que teve de saída (vendas + doações) ou vendido a menos do que despescou — '+(p<0.5?'equilibrado':'dentro da quebra normal')+'.':'Saída '+vdKg(-dif)+' kg acima do despescado — dentro da faixa de equilíbrio.'}})(),
     pend:DO.filter(r=>r.status!=='apr').length}}
 const VDFE={id:''};
 function telaVdFech(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML='<div class="vazio">Área restrita aos administradores.</div>';return}
