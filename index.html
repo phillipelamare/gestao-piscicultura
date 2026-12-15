@@ -5780,17 +5780,28 @@ function vdcTotais(a){const T={mur:{kg:vdR3(a.N.bru),val:vdR2(a.N.fat)},ban:{kg:
 function vdcSemana(ini){const S=vdAjqSemana(ini),a=S.a,T=vdcTotais(a),tot=vdR3(T.mur.kg+T.ban.kg+T.doa.kg);
   const R=a.dt.slice().sort((x,y)=>String(x.r.data).localeCompare(String(y.r.data))||String(dopNomeT(x.r)).localeCompare(String(dopNomeT(y.r)),'pt',{numeric:true})).map(x=>{const m=S.M[x.r._id]||{aj:x.li,kg:0};
     return {r:x.r,t:x,li:vdR3(x.li),ajq:m.kg,aj:vdR3(m.aj),pe:x.pe,est:x.est,med:x.med*1000,lote:get('lote',x.r.lote)}});
-  /* proporcional: cada destino na proporção da saída da semana; o último tanque fecha o total do destino */
-  const prop={};R.forEach(x=>prop[x.r._id]={});
-  VDC_DEST.forEach(([k])=>{let acc=0;R.forEach((x,i)=>{const v=i===R.length-1?vdR3(T[k].kg-acc):vdR3(tot?x.aj*T[k].kg/tot:0);prop[x.r._id][k]=v;acc=vdR3(acc+v)})});
+  /* padrão (Dr. Phillipe, 15/12): doações e bandas saem de um mesmo tanque (o 1º da semana); o restante dele e os
+     demais tanques vão integralmente para o Murilo — preenchimento em sequência, tanque a tanque */
+  const prop=vdcDistrib(R,T,0,'seq');
   R.forEach(x=>{const p=x.r.conc_plano;x.plano=p&&VDC_DEST.every(([k])=>p[k])?p:null;x.fr={};
     const kgs=VDC_DEST.map(([k])=>x.plano?vdR3(+x.plano[k].kg||0):prop[x.r._id][k]);
-    let ua=0;VDC_DEST.forEach(([k],i)=>{const kg=kgs[i];let un;if(x.plano)un=Math.round(+x.plano[k].un||0);else{un=i===VDC_DEST.length-1?Math.max(0,x.est-ua):(x.aj?Math.round(x.est*kg/x.aj):0);ua+=un}x.fr[k]={kg,un}});
+    VDC_DEST.forEach(([k],i)=>x.fr[k]={kg:kgs[i],un:x.plano?Math.round(+x.plano[k].un||0):0});
+    if(!x.plano){let ua=0;['doa','ban'].forEach(k=>{const u=x.aj?Math.round(x.est*x.fr[k].kg/x.aj):0;x.fr[k].un=u;ua+=u});x.fr.mur.un=x.fr.mur.kg>0?Math.max(0,x.est-ua):0;if(!x.fr.mur.kg){const k=x.fr.ban.kg?'ban':'doa';x.fr[k].un+=Math.max(0,x.est-ua)}}
     x.bio=vdcVivo('pesagem',x.r.conc_bio&&x.r.conc_bio.id);
     const fr=(x.r.conc_desp&&x.r.conc_desp.fr)||{};x.lv={};VDC_DEST.forEach(([k])=>x.lv[k]=vdcVivo('lotevendidos',fr[k]));
     x.desp=VDC_DEST.some(([k])=>x.lv[k]);x.apto=x.r.status==='apr'&&S.encerrada&&!!x.lote});
   return {S,a,T,tot,R,ini,encerrada:S.encerrada}}
 /* valor de cada fração: rateio acumulado do valor do destino (fecha no centavo) */
+/* distribui os totais da semana entre os tanques. modo 'seq': começa pelo tanque base e enche cada tanque na ordem
+   Doações → Bandas → Murilo (resultado: doações/bandas concentradas e os demais tanques inteiros do Murilo);
+   modo 'prop': cada destino na proporção da saída da semana. Contas em gramas para fechar exato. */
+function vdcDistrib(R,T,base,modo){const P={};R.forEach(x=>{P[x.r._id]={};VDC_DEST.forEach(([k])=>P[x.r._id][k]=0)});if(!R.length)return P;
+  const g=v=>Math.round((+v||0)*1000);
+  if(modo==='prop'){const tot=VDC_DEST.reduce((a,[k])=>a+g(T[k].kg),0);VDC_DEST.forEach(([k])=>{let acc=0;R.forEach((x,i)=>{const v=i===R.length-1?g(T[k].kg)-acc:(tot?Math.round(g(x.aj)*g(T[k].kg)/tot):0);P[x.r._id][k]=v/1000;acc+=v})});return P}
+  const ord=[R[base]||R[0]].concat(R.filter((x,i)=>i!==(R[base]?base:0)));const cap=ord.map(x=>g(x.aj));
+  ['doa','ban','mur'].forEach(k=>{let rest=g(T[k].kg);ord.forEach((x,i)=>{if(rest<=0||cap[i]<=0)return;const t=Math.min(cap[i],rest);P[x.r._id][k]+=t/1000;cap[i]-=t;rest-=t});
+    if(rest>0){const u=ord[ord.length-1];P[u.r._id][k]+=rest/1000}});
+  R.forEach(x=>VDC_DEST.forEach(([k])=>P[x.r._id][k]=vdR3(P[x.r._id][k])));return P}
 function vdcValor(W,x,k){const T=W.T[k];if(!T.kg)return 0;let acc=0,prev=0;for(const y of W.R){acc=vdR3(acc+y.fr[k].kg);const cur=vdR2(T.val*acc/T.kg);if(y===x)return vdR2(cur-prev);prev=cur}return 0}
 function telaVdConc(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML='<div class="vazio">Área restrita aos administradores.</div>';return}
   const SEMS=vdFechSemanas();if(!SEMS.length){el.innerHTML='<div class="vazio">Nenhuma despesca registrada.</div>';return}
@@ -5813,7 +5824,7 @@ function telaVdConc(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML=
     const desC=x.desp?VDC_DEST.filter(([k])=>x.lv[k]).map(([k,n])=>'<div style="white-space:nowrap">'+st(1,'✔ '+n+': '+vdKg(+x.lv[k].biomassa||0)+' kg')+'</div>').join('')+'<button class="btn pq sec" data-vd="x" data-i="'+i+'" title="Desfazer despesca (e faturamentos)">↺ Desfazer</button>':(x.apto&&x.bio?'<button class="btn pq ok" data-vd="l" data-i="'+i+'">🎣 Lançar despesca</button>':st(0,'⏳ '+(motivo||(x.bio?'Pendente':'Lance a biometria antes'))));
     const fatC=x.desp?VDC_DEST.filter(([k])=>x.lv[k]).map(([k,n])=>{const v=x.lv[k];return +v.valor_venda>0?'<div style="white-space:nowrap">'+st(1,'✔ '+esc(nomeP(v.fk_comprador)||n)+': '+rs(v.valor_venda))+'</div>':'<div><button class="btn pq ok" data-vf="'+k+'" data-i="'+i+'">💰 Faturar '+n+'</button></div>'}).join(''):st(0,'⏳ Após a despesca');
     const frT=VDC_DEST.map(([k,n])=>x.fr[k].kg?'<small style="display:block;white-space:nowrap">'+n+': '+vdKg(x.fr[k].kg)+' kg · '+nf(x.fr[k].un)+' un</small>':'').join('');
-    return '<tr><td>'+df(r.data)+'</td><td><b>Tanque '+esc(dopNomeT(r))+'</b><br><small>'+esc(l?l.nome_lote:'sem lote')+'</small></td><td class="n">'+nf(x.est)+'</td><td class="n">'+kg(x.li)+'</td><td class="n">'+vdAjqTxt(W.S.M[r._id])+'</td><td class="n"><b>'+kg(x.aj)+'</b></td><td class="n">'+nf(x.med,2)+' g</td><td>'+dopTag(r.status)+'</td><td>'+frT+(x.plano?'':'<small style="color:#889">(proporcional)</small>')+'</td><td>'+bioC+'</td><td>'+desC+'</td><td>'+fatC+'</td></tr>'}).join('');
+    return '<tr><td>'+df(r.data)+'</td><td><b>Tanque '+esc(dopNomeT(r))+'</b><br><small>'+esc(l?l.nome_lote:'sem lote')+'</small></td><td class="n">'+nf(x.est)+'</td><td class="n">'+kg(x.li)+'</td><td class="n">'+vdAjqTxt(W.S.M[r._id])+'</td><td class="n"><b>'+kg(x.aj)+'</b></td><td class="n">'+nf(x.med,2)+' g</td><td>'+dopTag(r.status)+'</td><td>'+frT+(x.plano?'':'<small style="color:#889">(padrão)</small>')+'</td><td>'+bioC+'</td><td>'+desC+'</td><td>'+fatC+'</td></tr>'}).join('');
   el.innerHTML=cab+'<div class="tw" style="margin-top:10px"><table class="t"><thead><tr><th>Data</th><th>Tanque / lote</th><th class="n">Peixes</th><th class="n">Peso líquido</th><th class="n">Ajuste de quebra</th><th class="n">Peso líq. ajustado</th><th class="n">Média</th><th>Situação</th><th>Frações por destino</th><th>① Biometria</th><th>② Despesca</th><th>③ Faturamento</th></tr></thead><tbody>'+(linhas||'<tr><td colspan="12"><div class="vazio">Nenhuma despesca operacional nesta semana.</div></td></tr>')+'</tbody></table></div>';
   const g=s=>el.querySelector(s);
   g('#vcS').onchange=e=>{VDC.id=e.target.value;re()};g('#vcP').onclick=()=>vdcPlano(W,re);
@@ -5825,7 +5836,7 @@ function vdcPlano(W,depois){const R=W.R,trav=x=>x.desp;
   const cel=(i,k,c)=>'<input data-pk="'+i+'|'+k+'|'+c+'" inputmode="decimal" style="width:'+(c==='kg'?96:70)+'px;text-align:right"'+(trav(R[i])?' disabled title="Despesca já lançada"':'')+' value="'+(c==='kg'?nf(R[i].fr[k].kg,3):R[i].fr[k].un)+'">';
   const h='<div style="margin-bottom:8px">'+esc(vdDescSem(W.ini))+' — divida o <b>peso líquido ajustado</b> de cada tanque entre os destinos. Linhas fecham com o ajustado do tanque; colunas fecham com a saída da semana.</div><div class="tw"><table class="t"><thead><tr><th>Tanque</th><th class="n">Ajustado</th><th class="n">Peixes</th>'+VDC_DEST.map(([k,n])=>'<th class="n">'+n+'<br><small>kg · un</small></th>').join('')+'<th class="n">Linha</th></tr></thead><tbody>'+
     R.map((x,i)=>'<tr><td>'+df(x.r.data)+' · Tanque '+esc(dopNomeT(x.r))+(trav(x)?' 🔒':'')+'</td><td class="n">'+vdKg(x.aj)+'</td><td class="n">'+nf(x.est)+'</td>'+VDC_DEST.map(([k])=>'<td class="n" style="white-space:nowrap">'+cel(i,k,'kg')+' '+cel(i,k,'un')+'</td>').join('')+'<td class="n" data-pl="'+i+'"></td></tr>').join('')+
-    '</tbody><tfoot><tr class="tot"><td><b>Saída da semana</b></td><td></td><td></td>'+VDC_DEST.map(([k])=>'<td class="n"><b>'+vdKg(W.T[k].kg)+'</b><div data-pc="'+k+'"></div></td>').join('')+'<td></td></tr></tfoot></table></div><div id="vcpM" style="margin-top:8px;font-weight:800"></div><div style="margin-top:6px"><button class="btn sec" id="vcpR">↺ Recalcular proporcional</button></div><p class="msg" style="font-size:12px">Base da despesca: biomassa (kg). A população (un) vem proporcional aos peixes do tanque e pode ser editada. A soma das un de cada linha deve fechar com os peixes do tanque.</p>';
+    '</tbody><tfoot><tr class="tot"><td><b>Saída da semana</b></td><td></td><td></td>'+VDC_DEST.map(([k])=>'<td class="n"><b>'+vdKg(W.T[k].kg)+'</b><div data-pc="'+k+'"></div></td>').join('')+'<td></td></tr></tfoot></table></div><div id="vcpM" style="margin-top:8px;font-weight:800"></div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>Doações e Bandas saem do tanque <select id="vcpB">'+R.map((x,i)=>'<option value="'+i+'">'+df(x.r.data)+' · '+esc(dopNomeT(x.r))+'</option>').join('')+'</select></label><button class="btn sec" id="vcpS">↺ Distribuir (restante e demais tanques → Murilo)</button><button class="btn sec" id="vcpR">↺ Distribuir proporcional</button></div><p class="msg" style="font-size:12px">Padrão: Doações e Bandas concentradas num tanque; o restante dele e os demais tanques integralmente para o Murilo (uma despesca e um faturamento por destino que tiver peso). Base da despesca: biomassa (kg); a população (un) segue o kg dentro de cada tanque e pode ser editada.</p>';
   const j=janela('⚖️ Frações por destino',h,{larga:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Gravar frações',c:'ok',fn:f=>{const v=ler();if(v.erros.length)return aviso(v.erros[0],true);
       R.forEach((x,i)=>{if(trav(x))return;const r=Object.assign({},DOP.um(x.r._id)||x.r);r.conc_plano={em:new Date().toISOString(),por:usuario()||''};VDC_DEST.forEach(([k])=>r.conc_plano[k]={kg:v.kg[i][k],un:v.un[i][k]});DOP.grava(r)});f();aviso('Frações gravadas.');depois&&depois()}}]});
   const box=j.el,q=s=>box.querySelector(s);
@@ -5836,9 +5847,12 @@ function vdcPlano(W,depois){const R=W.R,trav=x=>x.desp;
     VDC_DEST.forEach(([k])=>{const s=vdR3(R.reduce((a,x,i)=>a+v.kg[i][k],0)),d=vdR3(s-W.T[k].kg);q('[data-pc="'+k+'"]').innerHTML=Math.abs(d)<0.0005?'<small style="color:#1f6b3a;font-weight:700">✔ 100%</small>':'<small style="color:#b3261e;font-weight:700">'+(d>0?'+':'')+vdKg(d)+' kg</small>'});
     const m=q('#vcpM');if(!v.erros.length){m.style.color='#1f6b3a';m.textContent='✔ Tanques e destinos fecham 100%.'}else{m.style.color='#b3261e';m.textContent='⚠ '+v.erros[0]+(v.erros.length>1?' (+'+(v.erros.length-1)+')':'')}};
   box.querySelectorAll('[data-pk]').forEach(i=>i.oninput=pinta);
-  q('#vcpR').onclick=()=>{const tot=W.tot;const L=R.filter(x=>!trav(x)),fix={};VDC_DEST.forEach(([k])=>fix[k]=vdR3(R.filter(trav).reduce((a,x)=>a+x.fr[k].kg,0)));const La=vdR3(L.reduce((a,x)=>a+x.aj,0));
-    VDC_DEST.forEach(([k])=>{const alvo=vdR3(W.T[k].kg-fix[k]);let acc=0;L.forEach((x,ii)=>{const v=ii===L.length-1?vdR3(alvo-acc):vdR3(La?x.aj*alvo/La:0);acc=vdR3(acc+v);q('[data-pk="'+R.indexOf(x)+'|'+k+'|kg"]').value=nf(v,3)})});
-    L.forEach(x=>{const i=R.indexOf(x);let ua=0;VDC_DEST.forEach(([k],ii)=>{const v=vdR3(num(q('[data-pk="'+i+'|'+k+'|kg"]').value));const u=ii===VDC_DEST.length-1?Math.max(0,x.est-ua):(x.aj?Math.round(x.est*v/x.aj):0);ua+=u;q('[data-pk="'+i+'|'+k+'|un"]').value=u})});pinta()};
+  const distrib=modo=>{const L=R.filter(x=>!trav(x)),Tr={};VDC_DEST.forEach(([k])=>Tr[k]={kg:vdR3(W.T[k].kg-R.filter(trav).reduce((a,x)=>a+x.fr[k].kg,0))});
+    const b=L.indexOf(R[+q('#vcpB').value]);const P=vdcDistrib(L,Tr,b<0?0:b,modo);
+    L.forEach(x=>{const i=R.indexOf(x);let ua=0;['doa','ban'].forEach(k=>{const v=P[x.r._id][k],u=x.aj?Math.round(x.est*v/x.aj):0;ua+=u;q('[data-pk="'+i+'|'+k+'|kg"]').value=nf(v,3);q('[data-pk="'+i+'|'+k+'|un"]').value=u});
+      const vm=P[x.r._id].mur;q('[data-pk="'+i+'|mur|kg"]').value=nf(vm,3);q('[data-pk="'+i+'|mur|un"]').value=vm>0?Math.max(0,x.est-ua):0;
+      if(!(vm>0)){const k=P[x.r._id].ban>0?'ban':'doa',e=q('[data-pk="'+i+'|'+k+'|un"]');e.value=Math.round(num(e.value))+Math.max(0,x.est-ua)}});pinta()};
+  q('#vcpS').onclick=()=>distrib('seq');q('#vcpR').onclick=()=>distrib('prop');
   pinta()}
 /* ---------- ① biometria: mesmo registro do Manejo (gravarBiometria), tipo Média pela média da Aprovação ---------- */
 function vdcBiometria(x,depois){const r=x.r,l=get('lote',r.lote);if(!l)return aviso('Despesca sem lote vinculado.',true);
@@ -5862,7 +5876,7 @@ function vdcDesfazBio(x,depois){if(x.desp)return aviso('Desfaça a despesca ante
   confirmar('Desfazer a biometria de <b>'+df(p.data)+'</b> ('+nf(p.biometria,2)+' g) do tanque '+esc(dopNomeT(x.r))+'?<br><small>O lançamento é excluído do Manejo e o lote volta aos valores anteriores.</small>',async()=>{await desfazer('pesagem',p);const o=Object.assign({},DOP.um(x.r._id)||x.r);delete o.conc_bio;DOP.grava(o);aviso('Biometria desfeita.');depois&&depois()},{sim:'Desfazer'})}
 /* ---------- ② despesca: uma por destino (gravarDespesca, a mesma do Manejo) ---------- */
 function vdcDespesca(W,x,depois){const r=x.r,l0=get('lote',r.lote);if(!l0)return aviso('Despesca sem lote vinculado.',true);if(!x.bio)return aviso('Lance a biometria antes.',true);
-  const F=VDC_DEST.filter(([k])=>x.fr[k].kg>0).map(([k,n])=>({k,n,kg:x.fr[k].kg,un:x.fr[k].un}));if(!F.length)return aviso('Nenhuma fração com peso para este tanque. Abra "Frações por destino".',true);
+  const F=['doa','ban','mur'].map(k=>VDC_DEST.find(d=>d[0]===k)).filter(([k])=>x.fr[k].kg>0).map(([k,n])=>({k,n,kg:x.fr[k].kg,un:x.fr[k].un}));if(!F.length)return aviso('Nenhuma fração com peso para este tanque. Abra "Frações por destino".',true);
   const pop=+l0.populacao_atual||0,un=F.reduce((a,f)=>a+f.un,0),bio=+x.bio.biometria||x.med;
   const ru=(all('user').find(u=>!u.excluido&&(u.nome===r.resp||u.email===r.resp))||{})._id||meuUsuario()||'';
   const C={data:r.data,resp:ru,obs:'',resto:'manter'};
