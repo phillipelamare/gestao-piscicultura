@@ -1322,7 +1322,16 @@ async function relatorioCustosLote(l){
   const modo=m=>{j.el.querySelector('#rcbody').style.display=m==='r'?'':'none';j.el.querySelector('#rcgr').style.display=m==='g'?'':'none';j.el.querySelector('#rcrel').classList.toggle('sec',m!=='r');j.el.querySelector('#rcgra').classList.toggle('sec',m!=='g');tt.textContent=comTq(m==='g'?'Gráfico de custos':'Relatório de custos',l);if(m==='g')pintaGr()};
   /* ⟳ alterna custo por ha/dia ↔ por m²/dia, como no MP */{let um='ha';const sw=j.el.querySelector('.rcusw');if(sw)sw.onclick=e=>{e.preventDefault();um=um==='ha'?'m2':'ha';j.el.querySelectorAll('.rcu').forEach(x=>x.textContent=um==='ha'?'ha':'m²');j.el.querySelectorAll('.rcuv').forEach(x=>x.textContent=x.dataset[um==='ha'?'ha':'m2']);sw.title=um==='ha'?'Mostrar por m²':'Mostrar por ha'}}
   j.el.querySelector('#rcrel').onclick=()=>modo('r');j.el.querySelector('#rcgra').onclick=()=>modo('g');
-  j.el.querySelector('#rcpdf').onclick=()=>imprimirHTML(tt.textContent,document.querySelector('#rcl').outerHTML.replace(/<button class="rcusw"[^>]*>⟳<\/button>/g,''))}
+  /* 16/12: PDF gerado como arquivo (jsPDF + html2canvas) e entregue por compartilhar/baixar — a janela de impressão não funciona no iPhone (app na tela inicial) */
+  j.el.querySelector('#rcpdf').onclick=async()=>{const bt=j.el.querySelector('#rcpdf');if(bt.disabled)return;bt.disabled=true;const t0=bt.textContent;bt.textContent='Gerando…';
+    try{if(!window.html2canvas||!window.jspdf)throw new Error('bibliotecas de PDF indisponíveis (verifique a internet)');
+      const n=document.querySelector('#rcl');const area=Math.max(1,n.scrollWidth*n.scrollHeight);const sc=Math.max(0.8,Math.min(2,Math.sqrt(12e6/area)));
+      const c=await html2canvas(n,{scale:sc,backgroundColor:'#fff',onclone:d=>d.querySelectorAll('.rcusw').forEach(x=>x.remove())});
+      const doc=novoPDF({unit:'mm',format:'a4'});const W=210,H=297,m=10,top=20,pg=H-top-m;const im=c.toDataURL('image/jpeg',0.85);const w=W-2*m,h=c.height*w/c.width;
+      const cab=(i,tot)=>{doc.setFillColor(255,255,255);doc.rect(0,0,W,top,'F');doc.rect(0,H-m,W,m,'F');doc.setTextColor(12,71,97);doc.setFontSize(12);doc.text(tt.textContent,m,10);doc.setTextColor(90,100,110);doc.setFontSize(8);doc.text('Gerado em '+df(hoje())+' · '+(CFG.FAZENDA||''),m,15);doc.text('Página '+i+' de '+tot,W-m,H-4,{align:'right'})};
+      const tot=Math.max(1,Math.ceil((h-0.5)/pg));for(let i=0;i<tot;i++){if(i)doc.addPage();doc.addImage(im,'JPEG',m,top-i*pg,w,h);cab(i+1,tot)}
+      await compartilhar(doc.output('blob'),tt.textContent.replace(/[\\/:*?"<>|]/g,'-')+' '+hoje()+'.pdf')}
+    catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}finally{bt.disabled=false;bt.textContent=t0}}}
 function imprimirHTML(tit,html){const w=window.open('','_blank');if(!w)return aviso('Permita pop-ups para imprimir.',true);const css=[...document.querySelectorAll('style')].map(x=>x.outerHTML).join('');w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(tit)+'</title>'+css+'<style>body{padding:16px;background:#fff}#rail{display:none}</style></head><body><h2>'+esc(tit)+'</h2><small>Gerado em '+df(hoje())+' · '+esc(CFG.FAZENDA)+'</small>'+html+'</body></html>');w.document.close();setTimeout(()=>w.print(),400)}
 function telaBiometriaTanque(el){
   tabela(el,{titulo:'Relatório de biometria por tanque',linhas:()=>povoados(),filtros:[{k:'li',t:'Linha',f:l=>{const t=get('viveiros',l.fk_tanque);return t?(get('linha1',t.fk_linha)||{}).nome_linha:null}},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)}],
