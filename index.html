@@ -3630,7 +3630,7 @@ async function gravarDespesca(C){
   const tipo=comp||esv?'Completo':'Parcial';
   const exc=Math.max(0,C.un-pop);
   const lv=await salvar('lotevendidos',{data_despesca:C.data,populacao_excedente:exc||null,data_venda:null,fk_lote:l._id,fk_tanque:l.fk_tanque,nome_lote:l.nome_lote,os_tipo_despesca:tipo,biomassa:C.kg,populacao:C.un,biometria:C.bio,valor_venda:0,custo_lote:custo,racao_fca:rac,bi_baixada:comp||esv?null:(+l.biomassa_inicial||0)*pb,resultado:-custo,fk_comprador:null,observacoes:C.obs,os_fase:l.os_fase,os_tipo_produto:'Peixe',fk_responsavel:C.resp||null,pop_inicial:l.populacao_inicial,biomassa_inicial:(+l.biomassa_inicial||0)*pb});
-  await salvar('despesca',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biomassa_despescada:C.kg,populacao_despescada:C.un,porcentagem:p,biometria:C.bio,os_tipo_despesca:tipo,os_base_despesca:C.modo==='un'?'População':'Biomassa',populacao_excedente:exc||null,obs_excedente:exc?'Peixe residual: despesca maior que a população registrada ('+pop+' un)':null,fk_lote_vendido:lv._id,fk_responsavel:C.resp||null,observacoes:C.obs,populacao_atual:pop,biomassa_atual:l.biomassa});
+  await salvar('despesca',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biomassa_despescada:C.kg,populacao_despescada:C.un,porcentagem:p,biometria:C.bio,os_tipo_despesca:tipo,os_base_despesca:C.modo==='un'?'População':'Biomassa',populacao_excedente:exc||null,obs_excedente:exc?'Peixe residual: despesca maior que a população registrada ('+pop+' un)':null,fk_lote_vendido:lv._id,fk_responsavel:C.resp||null,observacoes:C.obs,/* 16/12: como no MP, população e biomassa atuais = o que fica no tanque DEPOIS da despesca */populacao_atual:comp||esv?0:pop-C.un,biomassa_atual:comp||esv?0:Math.max(0,bAnt-(+C.kg||0))});
   if(comp||esv){
     if(esv){const resto=pop-C.un;await salvar('mortalidade',{data:C.data,fk_lote:l._id,fk_tanque:l.fk_tanque,quantidade:resto,tipo_mortalidade:'Esvaziamento do tanque',observacao:'Restante após despesca de '+df(C.data),sobrev_antes:l.sobrev_estat??1,custo_perdido:(+l.custo_total||0)-custo})}
     Object.assign(l,{populacao_atual:0,biomassa:0,biometria:C.bio,custo_total:0,racao_fca:0,os_status:'Vendido',data_fim_cultivo:C.data});
@@ -3681,7 +3681,7 @@ async function gravarFaturamento(lv,C){
   const anx=C.nfArq?await salvarAnexo(C.nfArq,{ref_tipo:'lotevendidos',ref_id:lv._id,descricao:'Nota fiscal da venda'}):null;
   const fcs=[];let pai=null;const n=Math.max(1,C.parc||1);
   for(let i=0;i<n;i++){const v=i<n-1?Math.round(C.total/n*100)/100:Math.round((C.total-Math.round(C.total/n*100)/100*(n-1))*100)/100;const rec=C.st==='Recebido';
-    const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Entrada',os_status:rec?'Recebido':'A receber',os_categoria:'Receitas operacionais',subcategoria:'Financeiro',valor:v,descricao:(C.desc||'Venda de peixe - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg)')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:C.comp,data_entrada:C.data,data_cobranca:addMes(C.receb,i),data_pagamento:rec?addMes(C.receb,i):null,os_forma_pagamento:C.forma||null,parcela:n>1?i+1:1,fk_fluxo_principal:pai,numero_nota_fiscal:C.nf||null,anexo_nf:anx,fk_lote:[lv.fk_lote],fk_lote_vendido:[lv._id],fk_conta_bancaria:C.conta,'quantidade/comprador':C.kg});
+    const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Entrada',os_status:rec?'Recebido':'A receber',os_categoria:'Receitas operacionais',subcategoria:null/* 16/12: em branco, como no MP */,valor:v,descricao:(C.desc||'Venda de peixe - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg)')+(n>1?' ('+(i+1)+'/'+n+')':''),fk_parceiro:C.comp,data_entrada:C.data,data_cobranca:addMes(C.receb,i),data_pagamento:rec?addMes(C.receb,i):null,os_forma_pagamento:C.forma||null,parcela:n>1?i+1:1,fk_fluxo_principal:pai,numero_nota_fiscal:C.nf||null,anexo_nf:anx,fk_lote:[lv.fk_lote],fk_lote_vendido:[lv._id],fk_conta_bancaria:C.conta,'quantidade/comprador':C.kg});
     if(!pai)pai=fc._id;fcs.push(fc._id);if(rec)await moverConta(fc,1)}
   lv.valor_venda=(+lv.valor_venda||0)+C.total;lv.resultado=lv.valor_venda-(+lv.custo_lote||0);lv.fk_comprador=C.comp;lv.data_venda=C.data;lv.preco_kg=C.pkg;lv.fk_fluxo_caixa=(lv.fk_fluxo_caixa||[]).concat(fcs);lv.numero_nota_fiscal=C.nf||lv.numero_nota_fiscal;if(anx)lv.anexo_nf=anx;lv.descricao_venda=C.desc;
   await salvar('lotevendidos',lv);aviso('Faturamento de '+rs(C.total)+' lançado em '+n+' parcela(s).')}
@@ -5779,11 +5779,12 @@ function vdAjqFixar(ini,fixar){const S=vdAjqSemana(ini);S.T.forEach(x=>{const r=
    aparece como conferência (aviso). Biometria tipo Média pela média da Aprovação (líquido original ÷ peixes). */
 const VDC_DEST=[['mur','Venda In Natura','murilo ferreira ribeiro'],['ban','Venda de Bandas','fjk bandas'],['doa','Doações','doações']];
 const VDC={id:'',base:{}};
-/* 15/12 (Dr. Phillipe): enquanto o site convive com o Meu Pescado, os lançamentos da Conciliação ficam IGUAIS aos do MP;
-   as regras próprias do site (as corretas, que valem ao desvincular) ficam guardadas e voltam ao trocar para false:
+/* 16/12 (Dr. Phillipe): a configuração do site fica com as regras PRÓPRIAS (corretas): população despescada = peixes contados,
+   valor por tanque pelo preço médio exato e doação = receita + despesa à parte. Até desvincular do MP, os valores de cada semana
+   são ajustados individualmente na base para bater com o MP (não por esta chave). true = imitar o MP no próprio lançamento:
    - valor por tanque: MP = preço/kg arredondado em 2 casas × kg, o último tanque do destino absorve a sobra; site = preço médio exato;
    - doação: MP = só a receita; site = receita + despesa de doação de mesmo valor (receita e despesa à parte). */
-const VDC_COMPAT_MP=true;
+const VDC_COMPAT_MP=false;
 const vdcCli=k=>{const n=(VDC_DEST.find(d=>d[0]===k)||[])[2]||'';const p=all('parceiros1').find(x=>!x.excluido&&String(x.nome||'').trim().toLowerCase()===n);return p?p._id:''};
 const vdcDestDe=c=>{for(const [k] of VDC_DEST)if(c&&c===vdcCli(k))return k;return 'out'};
 const vdcNomeDest=k=>(VDC_DEST.find(d=>d[0]===k)||[,'Outro comprador'])[1];
