@@ -3622,6 +3622,7 @@ function lancarDespesca(loteId){
   ],C);
 }
 async function gravarDespesca(C){
+  const AJ0={sob:sobEst(C.l),sr:C.l.sobrev_rest??null,bm:+C.l.biomassa||0,bi:+C.l.biomassa_inicial||0};
   const l=C.l,pop=+l.populacao_atual||0,comp=C.un>=pop,esv=!comp&&C.resto==='esvaziar';
   /* fração baixada como no MP (08/12): kg despescados ÷ (população antes × biometria da despesca) */
   const bioL=+l.biometria||0,bmL=+l.biomassa||0;const bAnt=Math.abs((+C.bio||0)-bioL)<1e-6&&bmL>0?bmL:pop*(+C.bio||0)/1000;const p=comp?1:Math.min(1,bAnt>0?(+C.kg||0)/bAnt:C.un/(pop||1)),custo=(+l.custo_total||0)*p,rac=(+l.racao_fca||0)*p;
@@ -3635,7 +3636,10 @@ async function gravarDespesca(C){
     Object.assign(l,{populacao_atual:0,biomassa:0,biometria:C.bio,custo_total:0,racao_fca:0,os_status:'Vendido',data_fim_cultivo:C.data});
     const t=get('viveiros',l.fk_tanque);if(t){t.os_status='Livre';t.fk_lote_atual=null;await salvar('viveiros',t)}}
   else{l.populacao_atual=pop-C.un;l.biometria=C.bio;/* cálculo correto (09/12): biomassa restante = biomassa antes (pop × biometria da despesca) − kg pesados */l.biomassa=Math.max(0,bAnt-(+C.kg||0));l.custo_total=(+l.custo_total||0)-custo;l.racao_fca=(+l.racao_fca||0)-rac;l.biomassa_inicial=(+l.biomassa_inicial||0)*(1-pb);/* MP baixa a biomassa inicial pela fração da população despescada (13/12) */if(+l.populacao_inicial>0)l.sobrev_rest=l.populacao_atual/(+l.populacao_inicial)}
-  await salvar('lote',l);aviso('Despesca lançada: '+nf(C.kg,2)+' kg ('+nf(C.un)+' un).');return lv}
+  await salvar('lote',l);
+  /* 15/12: como no MP, cada despesca registra um ajuste do lote (população e biomassa antes → depois), página DESPESCA */
+  await salvar('ajustelote',{data:C.data||hoje(),fk_lote:l._id,fk_tanque:l.fk_tanque,fk_responsavel:C.resp||null,os_tipo_ajuste:'Despesca',pagina:'DESPESCA',observacoes:'Despesca de '+df(C.data)+': '+nf(C.kg,2)+' kg ('+nf(C.un)+' un)',biomassa_antiga:AJ0.bm,biomassa_nova:+l.biomassa||0,biomassa_inicial_antiga:AJ0.bi,biomassa_inicial_nova:+l.biomassa_inicial||0,sobrev_antiga:AJ0.sob,sobrev_nova:l.sobrev_estat??AJ0.sob,sobrev_rest_antiga:AJ0.sr,sobrev_rest_nova:l.sobrev_rest??null,pop_atual_antiga:pop,pop_atual_nova:+l.populacao_atual||0,pop_inicial_antiga:+l.populacao_inicial||0,pop_inicial_nova:+l.populacao_inicial||0});
+  aviso('Despesca lançada: '+nf(C.kg,2)+' kg ('+nf(C.un)+' un).');return lv}
 
 /* ---------- Faturamento do lote despescado (igual ao Meu Pescado) ---------- */
 function faturarDespesca(lv,op){
@@ -3670,7 +3674,7 @@ function faturarDespesca(lv,op){
      ok:async b=>{const g=id=>b.querySelector(id);C.conta=g('#fct').value;C.receb=g('#frc').value;C.st=g('#fst').value;C.forma=g('#ffp').value;C.nf=g('#fnf').value;if(!C.st)return 'Selecione o status da venda.';const f=g('#fax').files[0];if(f){try{C.nfArq=await lerArquivo(f)}catch(e){return e.message}}return C.receb?true:'Informe a data de recebimento.'}},
     {html:C=>'<p><b>'+esc(lv.nome_lote)+'</b></p>'+kv('Valor faturado',rs(C.total))+kv('Data da venda',df(C.data))+kv('Parcelas',C.parc)+kv('Comprador',esc(nomeP(C.comp)))+kv('Conta bancária',esc((get('conta_bancaria',C.conta)||{}).nome_conta||'—'))+kv('Data de recebimento',df(C.receb))+kv('Status da venda',C.st)+kv('Forma de pagamento',C.forma||'-')+kv('Nº da nota fiscal',esc(C.nf)||'-')+kv('Nota fiscal anexada',C.nfArq?esc(C.nfArq.nome):'-')+kv('Descrição',esc(C.desc)||'-')+
        '<p>Você tem certeza que as informações estão corretas?</p><label class="rd"><input type="checkbox" id="fk2"> Tenho certeza de que as informações estão corretas</label>',
-     prox:'Confirmar',ok:async b=>{if(!b.querySelector('#fk2').checked)return 'Marque a confirmação.';await gravarFaturamento(lv,C);if(P&&C.comp&&C.comp===vdcCli('doa'))await vdcDespesaDoacao(lv,C);gUlt('fat',{comp:C.comp,forma:C.forma});NAV.re();if(op&&op.depois)setTimeout(op.depois,50);return true}}
+     prox:'Confirmar',ok:async b=>{if(!b.querySelector('#fk2').checked)return 'Marque a confirmação.';await gravarFaturamento(lv,C);if(P&&!VDC_COMPAT_MP&&C.comp&&C.comp===vdcCli('doa'))await vdcDespesaDoacao(lv,C);gUlt('fat',{comp:C.comp,forma:C.forma});NAV.re();if(op&&op.depois)setTimeout(op.depois,50);return true}}
   ],C);C._re=()=>jF.render();
 }
 async function gravarFaturamento(lv,C){
@@ -5775,6 +5779,11 @@ function vdAjqFixar(ini,fixar){const S=vdAjqSemana(ini);S.T.forEach(x=>{const r=
    aparece como conferência (aviso). Biometria tipo Média pela média da Aprovação (líquido original ÷ peixes). */
 const VDC_DEST=[['mur','Venda In Natura','murilo ferreira ribeiro'],['ban','Venda de Bandas','fjk bandas'],['doa','Doações','doações']];
 const VDC={id:'',base:{}};
+/* 15/12 (Dr. Phillipe): enquanto o site convive com o Meu Pescado, os lançamentos da Conciliação ficam IGUAIS aos do MP;
+   as regras próprias do site (as corretas, que valem ao desvincular) ficam guardadas e voltam ao trocar para false:
+   - valor por tanque: MP = preço/kg arredondado em 2 casas × kg, o último tanque do destino absorve a sobra; site = preço médio exato;
+   - doação: MP = só a receita; site = receita + despesa de doação de mesmo valor (receita e despesa à parte). */
+const VDC_COMPAT_MP=true;
 const vdcCli=k=>{const n=(VDC_DEST.find(d=>d[0]===k)||[])[2]||'';const p=all('parceiros1').find(x=>!x.excluido&&String(x.nome||'').trim().toLowerCase()===n);return p?p._id:''};
 const vdcDestDe=c=>{for(const [k] of VDC_DEST)if(c&&c===vdcCli(k))return k;return 'out'};
 const vdcNomeDest=k=>(VDC_DEST.find(d=>d[0]===k)||[,'Outro comprador'])[1];
@@ -5794,11 +5803,13 @@ function vdcSemana(ini){const S=vdAjqSemana(ini),a=S.a,T=vdcTotais(a);
   const L=R.filter(x=>!feitos.includes(x));const bid=VDC.base[ini];let b=L.findIndex(x=>x.r._id===bid);if(b<0)b=0;
   const P=vdcDistrib(L,Tr,b,'seq');W.baseId=L[b]?L[b].r._id:'';W.livres=L;
   /* valor padrão: kg × preço médio do destino na semana (Murilo: notas In Natura; Bandas: notas de Bandas; Doações: valor das doações) */
-  const pk=k=>T[k].kg?T[k].val/T[k].kg:0;
+  const pk=k=>{const p=T[k].kg?T[k].val/T[k].kg:0;return VDC_COMPAT_MP?vdR2(p):p};
   R.forEach(x=>{if(feitos.includes(x)){x.rows=x.r.conc_desp.rows.map(w=>Object.assign({},w,{lvo:vdcVivo('lotevendidos',w.lv)})).filter(w=>w.lvo);x.feito=true}
     else{x.rows=[];['doa','ban','mur'].forEach(k=>{const kg=P[x.r._id][k];if(!(kg>0))return;const val=vdR2(kg*pk(k));x.rows.push({comp:vdcCli(k),dest:k,kg,un:0,val})});
       let ua=0;x.rows.forEach((w,i)=>{if(i<x.rows.length-1){w.un=x.aj?Math.round(x.est*w.kg/x.aj):0;ua+=w.un}else w.un=Math.max(0,x.est-ua)})}
     x.bio=vdcVivo('pesagem',x.r.conc_bio&&x.r.conc_bio.id);x.desp=!!x.feito;x.apto=x.r.status==='apr'&&S.encerrada&&!!x.lote});
+  /* como no MP: o último tanque de cada destino absorve os centavos para fechar o valor da semana */
+  if(VDC_COMPAT_MP)VDC_DEST.forEach(([k])=>{const all=W.R.flatMap(x=>x.rows.map(w=>({x,w}))).filter(o=>o.w.dest===k);const liv=all.filter(o=>!o.x.feito);if(!liv.length)return;const u=liv[liv.length-1].w;const outros=all.filter(o=>o.w!==u).reduce((s,o)=>s+(+o.w.val||0),0);u.val=vdR2(T[k].val-outros)});
   return W}
 function vdcDistrib(R,T,base,modo){const P={};R.forEach(x=>{P[x.r._id]={};VDC_DEST.forEach(([k])=>P[x.r._id][k]=0)});if(!R.length)return P;
   const g=v=>Math.round((+v||0)*1000);
@@ -5841,7 +5852,7 @@ function vdcDespesca(W,x,depois){const r=x.r,l0=get('lote',r.lote);if(!l0)return
   const pop=+l0.populacao_atual||0,bio=+x.bio.biometria||x.med;
   const ru=(all('user').find(u=>!u.excluido&&(u.nome===r.resp||u.email===r.resp))||{})._id||meuUsuario()||'';
   const C={data:r.data,resp:ru,obs:'',resto:'manter',rows:x.rows.map(w=>({comp:w.comp,kg:w.kg,un:w.un,val:w.val}))};
-  const pkDe=c=>{const k=vdcDestDe(c),t=W.T[k];return t&&t.kg?t.val/t.kg:W.pm};
+  const pkDe=c=>{const k=vdcDestDe(c),t=W.T[k];const p=t&&t.kg?t.val/t.kg:W.pm;return VDC_COMPAT_MP?vdR2(p):p};
   const ordem=()=>C.rows.map((w,i)=>Object.assign({i,dest:vdcDestDe(w.comp)},w)).sort((a,b)=>VDC_ORD[a.dest]-VDC_ORD[b.dest]||a.i-b.i);
   const tabRows=()=>'<div class="tw"><table class="t"><thead><tr><th>Comprador</th><th class="n">Biomassa (kg)</th><th class="n">População (un)</th><th class="n">Valor (R$)</th><th></th></tr></thead><tbody>'+C.rows.map((w,i)=>'<tr><td>'+selHtml('vcc'+i,opParc(p=>!p.excluido&&(p.os_tipo_parceiro==='Cliente'||p._id===w.comp)),w.comp,'Escolha o comprador')+'</td><td class="n"><input data-ck="'+i+'" inputmode="decimal" style="width:110px;text-align:right" value="'+nf(w.kg,3)+'"></td><td class="n"><input data-cu="'+i+'" inputmode="numeric" style="width:80px;text-align:right" value="'+w.un+'"></td><td class="n"><input data-cv="'+i+'" inputmode="decimal" style="width:110px;text-align:right" value="'+nf(w.val,2)+'"></td><td><button class="btn pq sec" data-cx="'+i+'" title="Remover">✕</button></td></tr>').join('')+
     '</tbody><tfoot><tr class="tot"><td><b>Total</b> <small>(ajustado '+vdKg(x.aj)+' kg · '+nf(x.est)+' peixes)</small></td><td class="n" id="vcTk"></td><td class="n" id="vcTu"></td><td class="n" id="vcTv"></td><td></td></tr></tfoot></table></div><div id="vcM" style="margin-top:6px;font-weight:800"></div><div style="margin-top:6px"><button class="btn sec" id="vcAdd">+ Adicionar comprador</button> <button class="btn sec" id="vcPad">↺ Voltar ao padrão</button></div>';
