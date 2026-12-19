@@ -1535,6 +1535,8 @@ function filtrarAT(o){if(!semValores()||!o||!o.head||!o.head[0])return o;const h
 const PDF_TEMA={azul:[12,71,97],azulCl:[234,241,247],zebra:[246,248,251],linha:[222,228,235],texto:[38,50,62],cinza:[120,130,140]};
 function temaAT(o){if(!o||o.estilo==='livre')return o;const T=PDF_TEMA;const m=(a,b)=>Object.assign({},b||{},a||{});
   o.theme='plain';
+  /* colunas de valores (R$, kg, dias, %, números) ficam com a largura do conteúdo: não quebram; o texto (fornecedor, observações) é que se ajusta */
+  try{const NUM=/^-?R\$ ?-?[\d.,]+|^-?[\d.,]+( ?(dias|un|kg|g|%|t|m²))?$|^-$/;const B=(o.body||[]).filter(r=>Array.isArray(r));if(B.length){const nc=Math.max(...B.map(r=>r.length));o.columnStyles=o.columnStyles||{};for(let c=0;c<nc;c++){if(o.columnStyles[c]&&o.columnStyles[c].cellWidth)continue;const v=B.map(r=>r[c]).filter(x=>x!=null&&x!=='').map(x=>typeof x==='object'&&x.content!=null?x.content:x).map(x=>String(x).split('\n')[0].trim());if(v.length&&v.filter(x=>NUM.test(x)).length>=v.length*0.8)o.columnStyles[c]=Object.assign({},o.columnStyles[c]||{},{cellWidth:'wrap'})}}}catch(e){}
   o.styles=m(o.styles,{font:'helvetica',fontSize:7.5,cellPadding:{top:1.6,bottom:1.6,left:1.8,right:1.8},textColor:T.texto,lineColor:T.linha,valign:'middle',overflow:'linebreak'});
   const hs=o.headStyles||{};o.headStyles=Object.assign({},hs,{fillColor:T.azul,textColor:[255,255,255],fontStyle:'bold',lineWidth:0,halign:hs.halign||(o.styles&&o.styles.halign)||'center',fontSize:hs.fontSize||Math.max(6,(o.styles.fontSize||7.5)-0.3)});
   o.footStyles=m(o.footStyles,{fillColor:T.azulCl,textColor:T.azul,fontStyle:'bold'});
@@ -1771,7 +1773,7 @@ function dlgPdfPainel(){const base=(PAI_FILT&&PAI_FILT.length?PAI_FILT:lotesOrde
       doc.setDrawColor(11,79,108);doc.setLineWidth(0.3);doc.roundedRect(10,y,W-20,13,2,2);kp.forEach((k,i)=>{const x=10+(W-20)/kp.length*(i+0.5);doc.setFontSize(6.8);doc.setTextColor(110);doc.text(k[0],x,y+5,{align:'center'});doc.setFontSize(8.5);doc.setTextColor(11,60,80);doc.text(k[1],x,y+10,{align:'center'})});doc.setTextColor(0);y+=17}
     const body=L.map(l=>C.map(c=>txt(c,l)));
     if(st.tot&&L.length){body.push(C.map((c,i)=>{if(i===0)return 'Total ('+L.length+')';const t=c.d.tot;if(!t)return '';const v=typeof t==='function'?t(L):L.reduce((a,l)=>a+(+c.d.f(l)||0),0);if(v==null)return '-';return String(c.d.fmt&&!/Faturamento|Resultado/.test(c.n)?c.d.fmt(v):(c.d.dec!=null||/Custo|Faturamento|Resultado/.test(c.n)?(/Custo|Faturamento|Resultado/.test(c.n)?rs(v):nf(v,c.d.dec)):nf(v))).replace(/<[^>]+>/g,'')}))}
-    const fs=Math.max(4.6,Math.min(7.5,(st.ori==='l'?150:105)/Math.max(8,C.length)));
+    const fs=Math.max(4.4,Math.min(7.5,(st.ori==='l'?128:88)/Math.max(8,C.length)));
     doc.autoTable({startY:y,margin:{top:24,left:8,right:8,bottom:12},head:[C.map(c=>c.n)],body,theme:'plain',styles:{fontSize:fs,cellPadding:1.1,halign:'center',valign:'middle',overflow:'linebreak'},headStyles:{textColor:[90,100,110],fontStyle:'normal',fontSize:fs},
       didParseCell:d=>{if(d.section==='body'){if(st.tot&&d.row.index===body.length-1){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[234,241,247]}const c=C[d.column.index];if(c&&c.n==='Resultado esperado'){const v=String(d.cell.raw||'');d.cell.styles.textColor=/^-/.test(v)?[183,28,28]:[46,125,50]}}},
       didDrawCell:d=>{if(d.section==='body'){doc.setDrawColor(225);doc.setLineWidth(0.1);doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}},didDrawPage:()=>{if(doc.internal.getNumberOfPages()>1)cab()}});
