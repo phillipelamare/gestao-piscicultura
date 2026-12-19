@@ -4230,8 +4230,35 @@ function telaVendidos(el){
     return [nomeT(r.tq),linhaT(r.tq)+(sub?'':r.nTot>1?' +':''),r.nome,r.esp,xD(dt),xN(cult,0),sub?(/^C|total/i.test(v.os_tipo_despesca||'')?'Completo':'Parcial'):r.st,sub?nomeP(v.fk_comprador):String(r.cli||'').replace(/<[^>]+>/g,'').trim(),
       xN(sub?(+v.biometria||r.bio):r.bio,sub?4:2),xN(r.bm,2),xN(sub?r.fcaL:r.fca,2),xN(r.rac,2),xN(r.pop,0),r.sob!=null?xN(r.sob*100,2):null,r.forn||'-',xN(r.ckg,2),xN(r.custo,2),xN(r.pkg,2),xN(r.fat,2),xN(r.res,2),r.fat?xN(r.res/r.fat*100,2):null,sub?(v.numero_nota_fiscal||'-'):(r.nf||'-')]};
   const linhasX=()=>[cabX,...R.flatMap(r=>[celX(r,false),...(r.nTot>1&&VEND.abertos.has(r.k)?r.V.map(v=>celX(subRow(r,v),true,v)):[])])];
-  q('#vxls').onclick=()=>{const z={4:'dd/mm/yyyy',5:'#,##0',8:'#,##0.00',9:'#,##0.00',10:'0.00',11:'#,##0.00',12:'#,##0',13:'0.00',15:'#,##0.00',16:'#,##0.00',17:'#,##0.00',18:'#,##0.00',19:'#,##0.00;-#,##0.00',20:'0.00;-0.00'};
-    baixarXlsx('Lotes vendidos '+nomeArqData(VEND.de)+' até '+nomeArqData(VEND.ate),'Lotes vendidos',linhasX(),{cab:1,z,w:[8,7,16,12,13,10,10,26,12,12,7,14,13,10,30,12,13,16,15,14,12,11]})};
+  /* 18/12: Excel replicando o layout do Meu Pescado (título, quadro de resumo, metas e tabela), com números puros e unidade só no cabeçalho */
+  const xlsMP=async()=>{if(!window.XLSX)return aviso('Biblioteca do Excel indisponível',true);
+    const nm='Lotes vendidos '+nomeArqData(VEND.de)+' até '+nomeArqData(VEND.ate);
+    if(typeof semValores==='function'&&semValores()){const z={4:'dd/mm/yyyy',5:'#,##0',8:'#,##0.00',9:'#,##0.00',10:'0.00',11:'#,##0.00',12:'#,##0',13:'0.00'};return baixarXlsx(nm,'Lotes vendidos',linhasX(),{cab:1,z})}
+    const RV=R.flatMap(r=>r.V),T=resumoVend(RV);const r2=v=>v==null||!isFinite(v)?null:Math.round(v*100)/100;
+    const linha=r=>{const l=r.l||{};const dt=r.ult;const dc=l.data_recebimento?dias(d10(l.data_recebimento),dt):null;const pi=+l.populacao_inicial||+(r.V[0]||{}).pop_inicial||0;
+      const cs=new Set(r.V.map(v=>String(v.fk_comprador||'')));const cli=VEND.fco||(cs.size===1?nomeP(r.V[0].fk_comprador):String(r.cli||'').replace(/<[^>]+>/g,'').trim());
+      const bio=+(r.V[0]||{}).biometria||r.bio;
+      return [nomeT(r.tq),r.nome,xD(dt),dc,cli,r2(bio),r2(r.bm),r.pop||0,r2(r.fca),pi?r2(r.pop/pi*100):null,r2(r.ckg),r.pop?r2(r.custo/r.pop*1000):null,r.pop?r2(r.custo/r.pop):null,r2(r.custo),r2(r.fat),r2(r.res),r.fat?r2(r.res/r.fat*100):null,r.nf||'-',r.esp||'-',r2(r.rac)]};
+    const cab=['Tanque','Lote','Data','Dias cultivo','Cliente','Biometria (g)','Biomassa (kg)','População (un)','FCA','Sobrev. (%)','Custo/Kg (R$)','Custo/M (R$)','Custo/Un (R$)','Custo (R$)','Faturamento (R$)','Resultado (R$)','Porcentagem (%)','Nota fiscal','Espécie','Ração total (kg)'];
+    const meta=null;
+    const A=[[CFG.FAZENDA],[],['Total despescas','Biomassa (kg)','População (un)','Faturamento (R$)',null,'Ração total (kg)','FCA médio','Custo/Kg (R$)','Custo total (R$)'],
+      [RV.length,r2(T.bm),T.pop,r2(T.fat),null,r2(T.rac),T.bm?r2(T.rac/T.bm):null,T.bm?r2(T.custo/T.bm):null,r2(T.custo)],[],
+      ['Meta de biomassa (kg)','Falta para a meta (kg)','Meta de faturamento (R$)','Falta para a meta (R$)'],[meta==null?'':meta,r2(meta?Math.max(meta-T.bm,0):T.bm),'',r2(T.fat)],[],cab,...R.map(linha)];
+    const ws=XLSX.utils.aoa_to_sheet(A);const E=(r,c)=>ws[XLSX.utils.encode_cell({r,c})];
+    const HD={font:{bold:true,color:{rgb:'FEFEFE'}},fill:{patternType:'solid',fgColor:{rgb:'0C4761'}},alignment:{horizontal:'center',vertical:'center',wrapText:true}};
+    const cel=rgb=>({fill:{patternType:'solid',fgColor:{rgb}},alignment:{horizontal:'center'}});
+    const t=E(0,0);if(t)t.s={font:{bold:true,sz:13,color:{rgb:'0C4761'}},alignment:{horizontal:'left'}};
+    [2,5,8].forEach(r=>(A[r]||[]).forEach((v,c)=>{const x=E(r,c);if(x&&v!=null)x.s=HD}));
+    const fz={1:'#,##0.00',2:'#,##0',3:'#,##0.00',5:'#,##0.00',6:'0.00',7:'#,##0.00',8:'#,##0.00'};
+    (A[3]||[]).forEach((v,c)=>{const x=E(3,c);if(x&&v!=null){x.s=cel('DCDDDD');if(fz[c]&&x.t==='n')x.z=fz[c]}});
+    (A[6]||[]).forEach((v,c)=>{const x=E(6,c);if(x){x.s=cel('DCDDDD');if(x.t==='n')x.z='#,##0.00'}});
+    const ZB='DFDFDFDFDFDFDFFDFDFD';/* alternância de cores por coluna, igual ao Meu Pescado */
+    const zc={2:'dd/mm/yyyy',3:'#,##0',5:'#,##0.00',6:'#,##0.00',7:'#,##0',8:'0.00',9:'0.00',10:'#,##0.00',11:'#,##0.00',12:'#,##0.00',13:'#,##0.00',14:'#,##0.00',15:'#,##0.00;-#,##0.00',16:'0.00;-0.00',19:'#,##0.00'};
+    for(let r=9;r<A.length;r++)for(let c=0;c<cab.length;c++){let x=E(r,c);if(!x){x={t:'s',v:''};ws[XLSX.utils.encode_cell({r,c})]=x}x.s=cel(ZB[c]==='D'?'DCDDDD':'FEFEFE');if(zc[c]&&x.t==='n')x.z=zc[c]}
+    ws['!cols']=[9,15,11,11,26,13,13,14,8,11,13,13,13,13,15,14,14,11,12,15].map(w=>({wch:w}));ws['!rows']=[{hpt:20},null,{hpt:30},null,null,{hpt:30},null,null,{hpt:30}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Lotes vendidos');const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    await compartilhar(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),nm+'.xlsx')};
+  q('#vxls').onclick=()=>xlsMP().catch(e=>aviso('Não foi possível gerar o Excel: '+e.message,true));
   q('#vpdf').onclick=async()=>{try{const {doc,cab:cb}=await pdfNovo('Lotes vendidos');cb();doc.setFontSize(9);doc.text('Período: '+df(VEND.de)+' a '+df(VEND.ate)+'  ·  Despescas: '+VP.length+'  ·  Faturamento: '+rs(K.fat)+'  ·  Custo: '+rs(K.custo)+'  ·  Resultado: '+rs(K.res),10,30);
     const L=linhasExp();doc.autoTable({startY:34,margin:{top:26,left:6,right:6},head:[L[0]],body:L.slice(1),styles:{fontSize:5.6,cellPadding:1,halign:'center'},headStyles:{fillColor:[12,71,97],fontSize:5.6},didDrawPage:d=>{if(d.pageNumber>1)cb()}});
     await compartilhar(doc.output('blob'),'Lotes vendidos - '+(CFG.FAZENDA||'')+'.pdf')}catch(e){aviso('Não foi possível gerar o PDF: '+e.message,true)}}}
