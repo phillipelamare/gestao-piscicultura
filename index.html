@@ -1530,7 +1530,20 @@ function semColValor(L){if(!semValores()||!L||!L.length)return L;const cols=new 
 function filtrarAT(o){if(!semValores()||!o||!o.head||!o.head[0])return o;const h=o.head[0];const cols=new Set();h.forEach((v,i)=>{if(ehValor(v))cols.add(i)});if(!cols.size)return o;
   const f=r=>Array.isArray(r)&&r.length===h.length?r.filter((_,i)=>!cols.has(i)):r;const cs={};let j=0;h.forEach((_,i)=>{if(!cols.has(i)){if(o.columnStyles&&o.columnStyles[i])cs[j]=o.columnStyles[i];j++}});
   return Object.assign({},o,{head:o.head.map(f),body:(o.body||[]).map(f),foot:o.foot&&o.foot.map(f),columnStyles:cs})}
-function novoPDF(op){const d=new jspdf.jsPDF(op);if(d.autoTable){const f=d.autoTable;d.autoTable=o=>f.call(d,filtrarAT(o))}return d}
+/* 19/12 (decisão Dr. Phillipe, item 84): PDFs em texto com padrão visual único de qualidade —
+   cabeçalho de tabela azul-escuro com letra branca, linhas zebradas suaves, divisórias finas, totais em destaque e rodapé institucional. */
+const PDF_TEMA={azul:[12,71,97],azulCl:[234,241,247],zebra:[246,248,251],linha:[222,228,235],texto:[38,50,62],cinza:[120,130,140]};
+function temaAT(o){if(!o||o.estilo==='livre')return o;const T=PDF_TEMA;const m=(a,b)=>Object.assign({},b||{},a||{});
+  o.theme='plain';
+  o.styles=m(o.styles,{font:'helvetica',fontSize:7.5,cellPadding:{top:1.6,bottom:1.6,left:1.8,right:1.8},textColor:T.texto,lineColor:T.linha,valign:'middle',overflow:'linebreak'});
+  const hs=o.headStyles||{};o.headStyles=Object.assign({},hs,{fillColor:T.azul,textColor:[255,255,255],fontStyle:'bold',lineWidth:0,halign:hs.halign||(o.styles&&o.styles.halign)||'center',fontSize:hs.fontSize||Math.max(6,(o.styles.fontSize||7.5)-0.3)});
+  o.footStyles=m(o.footStyles,{fillColor:T.azulCl,textColor:T.azul,fontStyle:'bold'});
+  if(!o.alternateRowStyles)o.alternateRowStyles={fillColor:T.zebra};
+  const dd=o.didDrawCell;o.didDrawCell=d=>{if(d.section==='body'){d.doc.setDrawColor(...T.linha);d.doc.setLineWidth(0.15);d.doc.line(d.cell.x,d.cell.y+d.cell.height,d.cell.x+d.cell.width,d.cell.y+d.cell.height)}if(dd)dd(d)};
+  const dp=o.didParseCell;o.didParseCell=d=>{if(d.section==='body'){const r=d.row.raw;const c0=Array.isArray(r)?String(r[0]??''):'';if(/^(Total|Totais|Médias?|Soma)\b/i.test(c0)){d.cell.styles.fillColor=T.azulCl;d.cell.styles.fontStyle='bold';d.cell.styles.textColor=T.azul}}if(dp)dp(d)};
+  return o}
+function rodapePDF(d){try{if(d.__rod)return;d.__rod=1;const n=d.internal.getNumberOfPages();const W=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight();for(let i=1;i<=n;i++){d.setPage(i);d.setDrawColor(...PDF_TEMA.linha);d.setLineWidth(0.2);d.line(10,H-9,W-10,H-9);d.setFontSize(6.5);d.setTextColor(...PDF_TEMA.cinza);d.text((CFG.FAZENDA||'Fazenda')+' · FJK Agropecuária · Gestão Piscicultura',10,H-5.5)}d.setTextColor(0)}catch(e){}}
+function novoPDF(op){const d=new jspdf.jsPDF(op);if(d.autoTable){const f=d.autoTable;d.autoTable=o=>f.call(d,temaAT(filtrarAT(o)))}const out=d.output.bind(d);d.output=(...a)=>{rodapePDF(d);return out(...a)};const sv=d.save.bind(d);d.save=(...a)=>{rodapePDF(d);return sv(...a)};return d}
 function pedirUsuario(fn){const j=janela('Identificação','<div class="msg" style="margin-bottom:10px">Informe o nome do responsável por este aparelho. A pergunta é feita uma única vez.</div><div class="form"><div class="f s12"><label>Nome do responsável</label><input id="nu" autocomplete="off"></div></div>',{peq:1,botoes:[{t:'Confirmar',fn:f=>{const v=j.el.querySelector('#nu').value.trim();if(!v)return aviso('Informe o nome para continuar.',true);ls.set('gp_usuario',v);f();fn()}}]});j.raiz.querySelector('.fx').style.display='none'}
 
 /* =================== campos: seleção, filtros, números =================== */
