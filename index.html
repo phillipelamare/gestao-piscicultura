@@ -2566,7 +2566,7 @@ function novoLote(pre){
   }
 }
 /* =================== Lote completo (igual ao Meu Pescado: povoados/vendidos, linhas expansíveis) =================== */
-const LC={modo:'pov',ab:new Set(),tipo:'',q:'',mais:true};/* 10/12: Faturamento/Resultado esperado visíveis por padrão, como no MP */
+const LC={modo:'pov',ab:new Set(),tipo:'',q:'',mais:true,ciclo:false};/* 10/12: Faturamento/Resultado esperado visíveis por padrão, como no MP */
 const sobVend=(v,l)=>v.sobrev_estatistica!=null&&v.sobrev_estatistica!==''?+v.sobrev_estatistica:sobEst(l);/* sobrev. gravada na despesca, como no MP */
 const restF=l=>l.sobrev_rest!=null&&l.sobrev_rest!==''?+l.sobrev_rest:restL(l);/* como no MP: sobrevivência restante gravada no lote */
 const bmL=l=>+l.biomassa||((+l.populacao_atual||0)*(+l.biometria||0)/1000);
@@ -2580,10 +2580,11 @@ function telaLoteCompleto(el){
   const povPai=p=>d10(p.data_povoamento_tanque||p.data_recebimento);
   let G;
   if(LC.modo==='pov'){
-    G=pais.map(p=>{const F=filhos(p).filter(l=>l.os_status==='Povoado'&&tipoOk(l));if(!F.length)return null;
+    /* 19/12 (decisão Dr. Phillipe, item 81): principal = só o que está em cultivo; alternativa "Ciclo completo" soma também os tanques do lote já vendidos (como o MP) */
+    G=pais.map(p=>{const F=filhos(p).filter(l=>l.os_status==='Povoado'&&tipoOk(l));if(!F.length)return null;const VdL=LC.ciclo?filhos(p).filter(l=>l.os_status==='Vendido'&&tipoOk(l)):[];
       const bm=F.reduce((a,l)=>a+bmL(l),0),pop=F.reduce((a,l)=>a+(+l.populacao_atual||0),0),desp=F.reduce((a,l)=>a+despLote(l).reduce((x,v)=>x+(+v.populacao||0),0),0);
-      const rac=F.reduce((a,l)=>a+(+l.racao_fca||0),0),cus=F.reduce((a,l)=>a+(+l.custo_total||0),0),fat=F.reduce((a,l)=>a+ind(l).fat,0);
-      return {p,F,nome:p.nome_lote,forn:nomeP(p.fk_parceiro||(F[0]||{}).fk_parceiro),cult:povPai(p)?dias(povPai(p),hoje()):null,bio:pop?bm*1000/pop:null,bm,pop,desp,fca:(g=>g>0?rac/g:null)(F.reduce((a,l)=>a+Math.round((+l.biomassa||0)*100)/100-Math.round((+l.biomassa_inicial||0)*100)/100,0)),/* FCA ponderada como no MP: ração ÷ (biomassa atual − biomassa inicial) do grupo */sob:md(F.map(sobEst)),rest:md(F.map(restF)),cus,ckg:bm?cus/bm:null,fat,res:fat-cus}}).filter(Boolean)}
+      const rac=F.reduce((a,l)=>a+(+l.racao_fca||0),0),cus=F.concat(VdL).reduce((a,l)=>a+(+l.custo_total||0),0),fat=F.reduce((a,l)=>a+ind(l).fat,0);
+      return {p,F,nome:p.nome_lote,forn:nomeP(p.fk_parceiro||(F[0]||{}).fk_parceiro),cult:povPai(p)?dias(povPai(p),hoje()):null,bio:pop?bm*1000/pop:null,bm,pop,desp,fca:(g=>g>0?rac/g:null)(F.reduce((a,l)=>a+Math.round((+l.biomassa||0)*100)/100-Math.round((+l.biomassa_inicial||0)*100)/100,0)),/* FCA ponderada como no MP: ração ÷ (biomassa atual − biomassa inicial) do grupo */sob:md(F.concat(VdL).map(sobEst)),rest:md(F.concat(VdL).map(restF)),cus,ckg:bm?cus/bm:null,fat,res:fat-cus,nVend:VdL.length}}).filter(Boolean)}
   else{
     G=pais.map(p=>{const V=filhos(p).filter(tipoOk).flatMap(l=>despLote(l).map(v=>({v,l})));if(!V.length)return null;const R=resumoVend(V.map(x=>x.v));
       const ult=V.map(x=>d10(x.v.data_despesca||x.v.data_venda)).sort().pop();
@@ -2611,12 +2612,13 @@ function telaLoteCompleto(el){
       (ab?'<tr><td colspan="'+cab.length+'" style="padding:0"><table class="t" style="background:#eef3f6"><thead><tr>'+cabF.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+filhosV.map(f=>{const R=f.R;
         return '<tr>'+td('<button class="btn pq sec" data-lvd="'+esc(f.ult._id)+'">•••</button>')+td('<b>'+esc(f.l.nome_lote)+'</b><br><small>'+esc(f.l.nome_lote)+' (despescado em '+df(f.dt)+')</small>')+td(f.st)+td(nf(R.bio,2)+' g')+td(nf(R.bm,2)+' kg')+td(nf(R.pop)+' un')+td(R.fca!=null?nf(R.fca,2):'-')+td(pct(f.sob))+td(rs(R.custo))+td(R.ckg!=null?rs(R.ckg):'-')+td(esc(f.cli))+td(rs(R.fat))+td(res(R.res,R.fat))+'</tr>'}).join('')+'</tbody></table></td></tr>':'')}).join('')}
   el.innerHTML='<div class="cab"><h2>Lote completo ('+(LC.modo==='pov'?'povoado':'vendido')+')</h2></div>'+
-    '<div class="acoes" style="justify-content:flex-end"><select id="lct" style="max-width:180px"><option value="">Tipo do tanque</option>'+tipos.map(t=>'<option'+(t===LC.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select><span class="seg" style="display:inline-flex"><button data-lm="pov" class="'+(LC.modo==='pov'?'on':'')+'">Lotes povoados</button><button data-lm="vend" class="'+(LC.modo==='vend'?'on':'')+'">Lotes vendidos</button></span></div>'+
+    '<div class="acoes" style="justify-content:flex-end"><select id="lct" style="max-width:180px"><option value="">Tipo do tanque</option>'+tipos.map(t=>'<option'+(t===LC.tipo?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select><span class="seg" style="display:inline-flex"><button data-lm="pov" class="'+(LC.modo==='pov'?'on':'')+'">Lotes povoados</button><button data-lm="vend" class="'+(LC.modo==='vend'?'on':'')+'">Lotes vendidos</button></span>'+(LC.modo==='pov'?'<span class="seg" style="display:inline-flex;margin-left:8px" title="Em cultivo: só os tanques povoados. Ciclo completo: soma também o custo dos tanques do lote já vendidos (como o Meu Pescado)"><button data-lcc="0" class="'+(LC.ciclo?'':'on')+'">Em cultivo</button><button data-lcc="1" class="'+(LC.ciclo?'on':'')+'">Ciclo completo (inclui vendidos)</button></span>':'')+'</div>'+(LC.modo==='pov'&&LC.ciclo?'<div style="font-size:12px;color:#8a5a00;background:#fff6e0;border-radius:6px;padding:6px 10px;margin:4px 0 8px">Ciclo completo: custo, custo/kg e sobrevivência incluem os tanques do lote que já foram vendidos (o custo deles também aparece em Lotes vendidos). Biomassa e população são só do que está na água.</div>':'')+
     '<div class="caixa"><div class="acoes">'+(LC.modo==='pov'?'<button class="btn" id="lcn">Novo Lote</button><button class="btn sec" id="lcb" title="Relatório de biometria">⚖️</button><button class="btn xls" id="lcx" title="Excel">'+IC.xls+'</button><span style="flex:1"></span><input id="lcq" placeholder="Digite o lote" value="'+esc(LC.q)+'" style="max-width:200px">':'<span style="flex:1"></span><select id="lcs" style="max-width:220px"><option value="">Selecione o lote</option>'+pais.filter(p=>filhos(p).some(l=>despLote(l).length)).map(p=>'<option'+(p.nome_lote===LC.q?' selected':'')+'>'+esc(p.nome_lote)+'</option>').join('')+'</select>')+
     '<button class="btn pq sec" id="lcm" title="'+(LC.mais?'Menos colunas':'Mais colunas')+'">'+(LC.mais?'⊖':'⊕')+'</button></div>'+
     '<div class="tw">'+(G.length?'<table class="t"><thead><tr>'+cab.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+corpo+'</tbody></table>':'<div class="vazio">'+(LC.modo==='pov'?'Nenhum lote povoado.':'Não há lotes vendidos')+'</div>')+'</div></div>';
   const q=s=>el.querySelector(s);
   el.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{LC.modo=b.dataset.lm;LC.ab.clear();LC.q='';NAV.re()});
+  el.querySelectorAll('[data-lcc]').forEach(b=>b.onclick=()=>{LC.ciclo=b.dataset.lcc==='1';NAV.re()});
   q('#lct').onchange=e=>{LC.tipo=e.target.value;NAV.re()};q('#lcm').onclick=()=>{LC.mais=!LC.mais;NAV.re()};
   if(q('#lcq'))q('#lcq').onchange=e=>{LC.q=e.target.value.trim();NAV.re()};if(q('#lcs'))q('#lcs').onchange=e=>{LC.q=e.target.value;NAV.re()};
   if(q('#lcn'))q('#lcn').onclick=()=>novoLote();if(q('#lcb'))q('#lcb').onclick=()=>relatorioBiometria('geral');
