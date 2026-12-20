@@ -1477,7 +1477,7 @@ const NIVEIS_PADRAO=[
  _nv('producao','Gerente de produção','Gerente da piscicultura','L',Object.assign({valores:'S',estoque:'L',compras:'C',comercial:'S',dre:'S',custos:'S',relatorios:'C',previsao:'C',whatsapp:'S'},S_VD,S_MF),null),
  _nv('tecnico','Técnico / engenheiro','Engenheiro de campo','L',Object.assign({valores:'S',estoque:'C',compras:'S',comercial:'S',dre:'S',custos:'S',relatorios:'C',previsao:'C',whatsapp:'S',excluir:'C'},S_VD,S_MF,{vd_dop:'L'}),30),
  _nv('operador','Operador de campo','Tratadores','S',{nutricao:'L',agua:'L',biometria:'L',mortalidade:'L',excluir:'S'},30),
- _nv('vendedor','Vendedor','Área de Vendas','S',{vd_dop:'C',vd_ped:'L',vd_vend:'L',vd_cli:'L',vd_pre:'C',vd_dsp:'L',vd_acr:'L',excluir:'S'},30),
+ _nv('vendedor','Vendedor','Área de Vendas','S',{vd_dop:'C',vd_ped:'L',vd_vend:'L',vd_cli:'L',vd_pre:'C',vd_dsp:'L',vd_acr:'L',valores:'L',excluir:'S'},30),
  _nv('consulta','Consulta','Sócio ou visitante','C',Object.assign({valores:'S',compras:'S',comercial:'S',dre:'S',custos:'S',whatsapp:'S',excluir:'S'},S_VD,S_MF),0)];
 const TIPO_NIVEL={'Gestor':'admin','Financeiro':'financeiro','Gestor financeiro':'financeiro','Gerente':'producao','Supervisor de campo':'tecnico','Visitante':'consulta','Franqueado':'consulta'};
 function niveisAcesso(){const c=get('config','niveis');const sal=c&&Array.isArray(c.niveis)?c.niveis:[];
