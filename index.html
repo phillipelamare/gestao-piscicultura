@@ -5481,7 +5481,7 @@ function telaVdDoacoes(el){cssVd();cssDop();if(!document.getElementById('cssDoa'
   const PRODS=vdAtivos(cad.produtos);const DEST=cad.clientes.filter(c=>!c.inativo&&!c.excluido).sort((a,b)=>(b.doacao?1:0)-(a.doacao?1:0)||String(a.nome).localeCompare(String(b.nome),'pt'));
   const ed=VDD.ed?get(vdT('doacoes'),VDD.ed):null;VDD.c=VDD.c||{de:'',ate:'',cli:'',sem:'',q:''};const Q=VDD.c;
   if(!VDD.c.ini){VDD.c.ini=1}/* 14/12: a consulta abre com todo o histórico; ao escolher o destinatário, mostra o histórico dele */
-  if(!VDD.f){const ult=ls.get('gp_vd_doaUlt',{});VDD.f=ed?{data:ed.data,cli:ed.clienteId,prod:ed.produtoId,peso:String(ed.peso).replace('.',','),pb:ed.peso_bruto!=null?String(ed.peso_bruto).replace('.',','):'',qtd:ed.qtd?String(ed.qtd):'',fin:ed.finalidade||'',doc:ed.documento||'',obs:ed.obs||'',ckg:ed.custo_origem==='manual'?String(ed.custo_kg).replace('.',','):''}:{data:h,cli:'',prod:ult.prod||(PRODS[0]||{}).id||'',peso:'',qtd:'',fin:'',doc:'',obs:'',ckg:''}}
+  if(!VDD.f){const ult=ls.get('gp_vd_doaUlt',{});VDD.f=ed?{data:ed.data,cli:ed.clienteId,prod:ed.produtoId,peso:String(ed.peso).replace('.',','),pb:ed.peso_bruto!=null?String(ed.peso_bruto).replace('.',','):'',qtd:ed.qtd?String(ed.qtd):'',fin:ed.finalidade||'',doc:ed.documento||'',obs:ed.obs||'',ckg:ed.custo_origem==='manual'?String(ed.custo_kg).replace('.',','):''}:{data:(()=>{/* 20/12: a data acompanha a última doação lançada (mesmo intervalo de "Repetir data" dos parâmetros, padrão 2 h) */const hr=Number((vdCad().params||{}).repetirData??2);return ult.data&&ult.ts&&hr>0&&Date.now()-ult.ts<hr*3600e3?ult.data:h})(),cli:'',prod:ult.prod||(PRODS[0]||{}).id||'',peso:'',qtd:'',fin:'',doc:'',obs:'',ckg:''}}
   const F=VDD.f;const CS=vdDoaPrecoFaz(vdSeg(F.data||h));const ckgUso=()=>F.ckg!==''?num(F.ckg):CS.ckg;
   /* venda da semana da data do lançamento (13/12): kg e faturamento vendidos, preço médio e o doado */
   const sI=vdSeg(F.data||h),sF=somaDias(sI,6),VW=vdL('vendas').filter(v=>v.data>=sI&&v.data<=sF),kgVW=VW.reduce((a,v)=>a+vdPeso(v),0),rsVW=VW.reduce((a,v)=>a+vdValor(v),0),pmVW=kgVW?rsVW/kgVW:0,DW=vdDoaSemana(sI),saW=VW.reduce((a,v)=>a+vdBruto(v),0)+DW.kgB;
@@ -5522,6 +5522,8 @@ function telaVdDoacoes(el){cssVd();cssDop();if(!document.getElementById('cssDoa'
   const lerF=()=>{F.data=g('#ddd').value||F.data;F.cli=g('#ddc').value;F.peso=g('#ddk').value;if(g('#ddkb'))F.pb=g('#ddkb').value;F.qtd=g('#ddq').value;F.ckg=g('#ddu').value;F.fin=g('#ddfi').value;F.doc=g('#dddo').value;F.obs=g('#ddo').value};
   const upV=()=>{lerF();g('#ddv').textContent=rs(vdR2(num(F.peso)*ckgUso()))};
   const foca=()=>setTimeout(()=>{const x=el.querySelector('#ddf .cbx input');x&&x.focus()},50);
+  /* 20/12: depois de gravar, o cursor fica no Destinatário mesmo que a tela seja redesenhada logo em seguida (sincronização) */
+  if(VDD.focoAte&&Date.now()<VDD.focoAte&&!F.cli){[80,300].forEach(t=>setTimeout(()=>{const x=el.querySelector('#ddf .cbx input');if(x&&document.activeElement!==x&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#ddf .cbx')))x.focus()},t))}
   const novo=()=>{VDD.ed=null;VDD.f=null;re();foca()};
   g('#ddd').onchange=()=>{lerF();re()};
   comboBusca(g('#ddc'),{ph:'Digite o nome do destinatário…'});
@@ -5533,7 +5535,7 @@ function telaVdDoacoes(el){cssVd();cssDop();if(!document.getElementById('cssDoa'
     if(vdDespFechada(F.data))return aviso('Despesca da semana encerrada — reabra para lançar.',true);const pr=vdPor(vdCad().produtos,F.prod);const cs=vdDoaPrecoFaz(vdSeg(F.data));const man=F.ckg!=='';const ck=man?num(F.ckg):cs.ckg;
     const d=vdDespDaData(F.data,true);const ant=VDD.ed?get(vdT('doacoes'),VDD.ed):null;
     const rec=Object.assign({},ant||{},{id:ant?ant.id:'do-'+uid(),num:ant?ant.num:(Math.max(0,...[...DB.m[vdT('doacoes')].values()].map(x=>+x.num||0))+1),data:F.data,despescaId:d.id,clienteId:c.id,cliente:c.nome,produtoId:pr?pr.id:'',produto:pr?pr.nome:'',peso:kg,peso_bruto:pb,qtd:F.qtd?Math.round(num(F.qtd)):null,custo_kg:vdR2(ck),custo_origem:man?'manual':'preco_fazenda',custo_semana_ref:cs.seg,valor:vdR2(kg*ck),finalidade:F.fin.trim(),documento:F.doc.trim(),obs:F.obs.trim()});
-    vdSalva('doacoes',rec,!ant);ls.set('gp_vd_doaUlt',{prod:F.prod});aviso(ant?'Doação alterada.':'Doação nº '+rec.num+' gravada: '+nf(kg,3)+' kg para '+c.nome+'.');
+    vdSalva('doacoes',rec,!ant);ls.set('gp_vd_doaUlt',{prod:F.prod,data:F.data,ts:Date.now()});VDD.focoAte=Date.now()+4000;aviso(ant?'Doação alterada.':'Doação nº '+rec.num+' gravada: '+nf(kg,3)+' kg para '+c.nome+'.');
     const dt=F.data,pd=F.prod;VDD.ed=null;VDD.f={data:dt,cli:'',prod:pd,peso:'',pb:'',qtd:'',fin:'',doc:'',obs:'',ckg:''};Q.cli=c.id;Q.sem='';Q.de='';Q.ate='';Q.q='';re();foca()};
   g('#ddg').onclick=grava;g('#ddlx').onclick=()=>vdLixeira(()=>{try{re()}catch(e){}},'doa');g('#ddn').onclick=novo;if(g('#ddcx'))g('#ddcx').onclick=novo;
   const excl=id=>{const d=get(vdT('doacoes'),id);if(!d)return;if(vdDespFechada(d.data))return aviso('Despesca encerrada — reabra para excluir.',true);confirmar('Excluir a doação nº '+esc(d.num||'')+' ('+nf(+d.peso||0,3)+' kg para '+esc(d.cliente)+')?<br><small>Ela vai para a <b>🗑 Lixeira</b> da Área de Vendas, de onde pode ser restaurada.</small>',()=>{vdApaga('doacoes',d.id);if(VDD.ed===d.id){VDD.ed=null;VDD.f=null}aviso('Doação excluída.');re()})};
