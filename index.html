@@ -6375,10 +6375,12 @@ const dvCom=k=>{const v=dvVig(dvCfg().comissao,k);return v?{v:+v.v,desde:v.desde
 const dvTp=r=>r.tp||'vd_desp';
 const dvAll=()=>DV_TPS.flatMap(t=>[...(DB.m[t]||new Map()).values()]).filter(r=>!r.excluido);
 const dvL=()=>dvAll().filter(r=>!r.lixo_em);
-const dvSemana=sem=>dvL().filter(r=>vdSeg(r.data)===sem);
+/* 20/12: a despesa pertence à semana escolhida no lançamento (campo sem), mesmo com data fora dela (ex.: abastecimento na véspera da semana) */
+const dvSemDe=r=>r.sem||vdSeg(r.data);
+const dvSemana=sem=>dvL().filter(r=>dvSemDe(r)===sem);
 const dvPend=()=>dvSems().filter(x=>dvSemReg(x).status==='enviada').length+all('vd_repasses').filter(r=>!r.lixo_em&&(r.status||'pend')==='pend').length;
 const dvSoma=L=>vdR2(L.reduce((a,r)=>a+(+r.valor||0),0));
-const dvSems=()=>{const o=[];let s=DV_INI;const h=vdSeg(hoje());const extra=new Set();dvL().forEach(r=>extra.add(vdSeg(r.data)));while(s<=h){o.push(s);s=somaDias(s,7)}extra.forEach(x=>{if(!o.includes(x))o.push(x)});return o.sort().reverse()};
+const dvSems=()=>{const o=[];let s=DV_INI;const h=vdSeg(hoje());const extra=new Set();dvL().forEach(r=>extra.add(dvSemDe(r)));while(s<=h){o.push(s);s=somaDias(s,7)}extra.forEach(x=>{if(!o.includes(x))o.push(x)});return o.sort().reverse()};
 const dvFimMes=m=>{const [y,mo]=m.split('-').map(Number);return m+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0')};
 const dvMeses=()=>{const o=[];let m=DV_INI.slice(0,7);const h=hoje().slice(0,7);while(m<=h){o.push(m);const [y,mo]=m.split('-').map(Number);m=mo===12?(y+1)+'-01':y+'-'+String(mo+1).padStart(2,'0')}return o.reverse()};
 const dvNomeMes=m=>{const [y,mo]=m.split('-').map(Number);const n=VD_MES[mo-1];return n[0].toUpperCase()+n.slice(1)+'/'+y};
@@ -6427,7 +6429,8 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
    '<div class="f s6"><label>Anexo (foto ou PDF)</label><div class="dv-anx"><label class="btn sec pq" style="margin:0">📷<input type="file" id="dvF1" accept="image/*" capture="environment" hidden></label><label class="btn sec pq" style="margin:0">🖼<input type="file" id="dvF2" accept="image/*" multiple hidden></label><label class="btn sec pq" style="margin:0">📄<input type="file" id="dvF3" accept="application/pdf,image/*" multiple hidden></label><span id="dvAl" class="dv-anx"></span></div></div>'+
    '</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px">'+(ed?'<button class="btn cin" id="dvCa">Cancelar</button>':'<button class="btn sec" id="dvDi">👷 Diárias</button>')+'<button class="btn ok" id="dvOk">'+(ed?'Salvar alteração':'Lançar (Enter)')+'</button></div></div>';
   const g=s=>box.querySelector(s);
-  const sem=()=>{const d=g('#dvD').value;const st=d?dvSemReg(vdSeg(d)).status:'aberta';g('#dvS').innerHTML=d?esc(vdDescSem(d))+(st!=='aberta'?' — <b style="color:#a0262e">'+DV_SST[st][0].toLowerCase()+'</b>':''):''};g('#dvD').onchange=sem;sem();
+  const semL=ed?(ed.sem||(ed.data?vdSeg(ed.data):null)):(o.sem||null),semDe=d=>semL||(d?vdSeg(d):null);
+  const sem=()=>{const d=g('#dvD').value,sm=semDe(d);const st=sm?dvSemReg(sm).status:'aberta';g('#dvS').innerHTML=sm?'Semana: '+esc(vdDescSem(sm))+(st!=='aberta'?' — <b style="color:#a0262e">'+DV_SST[st][0].toLowerCase()+'</b>':'')+(d&&semL&&vdSeg(d)!==semL?'<br><b style="color:#b7791f">Data fora da semana — a despesa fica na semana selecionada.</b>':''):''};g('#dvD').onchange=sem;sem();
   const fp=()=>{const v=(box.querySelector('[name=dvF]:checked')||{}).value;g('#dvTw').style.display=v==='terceiro'?'inline-flex':'none'};box.querySelectorAll('[name=dvF]').forEach(r=>r.onchange=()=>{fp();guarda()});fp();
   const pintaA=()=>{g('#dvAl').innerHTML=anxAnt.map((id,i)=>'<span class="chip">'+icAnexo(id,'📎 '+(i+1))+'<b data-ra="'+i+'" title="Remover">✕</b></span>').join('')+anx.map((a,i)=>'<span class="chip">'+(/pdf/.test(a.mime)?'📄 ':'🖼 ')+esc(a.nome.slice(0,18))+'<b data-rn="'+i+'" title="Remover">✕</b></span>').join('');
     g('#dvAl').querySelectorAll('[data-ra]').forEach(b=>b.onclick=()=>{anxAnt.splice(+b.dataset.ra,1);pintaA()});g('#dvAl').querySelectorAll('[data-rn]').forEach(b=>b.onclick=()=>{anx.splice(+b.dataset.rn,1);pintaA()})};
@@ -6440,8 +6443,8 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
   if(g('#dvRs'))g('#dvRs').onclick=()=>{try{localStorage.removeItem(RK)}catch(e){}dvForm(box,o)};
   const ler=()=>{const t=lerTxt();return Object.assign(t,{valor:num(t.valor),descricao:t.descricao.trim(),documento:t.documento.trim()})};
   const gravar=async(F,extra)=>{if(!F.data)return aviso('Informe a data.',true);if(F.data<DV_INI)return aviso('As despesas de vendas começam na semana de 07/12/2026.',true);
-    const sm=vdSeg(F.data),st=dvSemReg(sm).status;if(st!=='aberta'&&!(regrasPerfil().admin&&st==='enviada'))return aviso('A semana '+vdDescSem(F.data)+' está '+DV_SST[st][0].toLowerCase()+'. '+(st==='enviada'?'Reabra a semana para lançar.':'Peça ao administrador para liberar.'),true);
-    if(vdDespFechada(F.data))return aviso('Despesca da semana encerrada — reabra no Fechamento da Despesca para lançar.',true);if(!F.categoria)return aviso('Selecione a categoria.',true);if(!(F.valor>0))return aviso('Informe o valor.',true);
+    const sm=semDe(F.data),st=dvSemReg(sm).status;if(st!=='aberta'&&!(regrasPerfil().admin&&st==='enviada'))return aviso('A semana '+vdDescSem(sm)+' está '+DV_SST[st][0].toLowerCase()+'. '+(st==='enviada'?'Reabra a semana para lançar.':'Peça ao administrador para liberar.'),true);
+    if(vdDespFechada(sm))return aviso('Despesca da semana encerrada — reabra no Fechamento da Despesca para lançar.',true);if(!F.categoria)return aviso('Selecione a categoria.',true);if(!(F.valor>0))return aviso('Informe o valor.',true);
     if(F.forma==='terceiro'&&!F.terceiro)return aviso('Escolha quem pagou (reembolso).',true);if(!F.responsavel)return aviso('Selecione o responsável.',true);
     const tp=ed?dvTp(ed):'vd_desp';const ag=new Date().toISOString();const base=ed||{};const adm=!!regrasPerfil().admin;
     const r=Object.assign({},base,{id:base.id||('dv-'+uid()),tp,data:F.data,sem:sm,categoria:F.categoria,valor:Math.round(F.valor*100)/100,descricao:F.descricao,documento:F.documento,forma:F.forma,terceiro:F.forma==='terceiro'?F.terceiro:'',responsavel:F.responsavel,
@@ -6508,7 +6511,7 @@ function telaDvInicio(el){cssVd();cssDop();cssDv();if(!DV_ULT.re){DV_ULT.resp=''
   if(q('#dvLib'))q('#dvLib').onclick=()=>dvLiberar(sem,re);
   q('#dvLx').onclick=()=>dvLixeira();q('#dvPdf').onclick=()=>dvPdf(sem,false);q('#dvXl').onclick=()=>dvXls(sem,false)}
 function dvLiberar(sem,depois){if(!regrasPerfil().admin)return aviso('Somente o administrador libera uma semana aprovada.',true);confirmar('Liberar a '+esc(vdDescSem(sem))+' para o responsável editar?<br><small>As despesas alteradas voltam a aguardar aprovação.</small>',async()=>{await dvSemMuda(sem,'aberta','liberada',{editada:true});aviso('Semana liberada para edição.');depois&&depois()},{sim:'Liberar'})}
-function dvPodeMexer(r){if(vdDespFechada(r.data))return false;const st=dvSemReg(vdSeg(r.data)).status;if(regrasPerfil().admin)return st!=='aprovada';return st==='aberta'}
+function dvPodeMexer(r){if(vdDespFechada(dvSemDe(r)))return false;const st=dvSemReg(dvSemDe(r)).status;if(regrasPerfil().admin)return st!=='aprovada';return st==='aberta'}
 function dvDetalhe(r){janela('Despesa da venda','<div class="dv-ac"><b>'+esc(r.categoria)+'</b> · '+df(r.data)+' · '+esc(vdDescSem(r.data))+'<br>Valor: <b>'+rs(r.valor)+'</b>'+(r.diarias?' ('+nf(r.diarias.qtd,1)+' diária(s) × '+nf(r.diarias.pessoas)+' pessoa(s) × '+rs(r.diarias.valor)+')':'')+'<br>Descrição: '+esc(r.descricao||'—')+'<br>Documento: '+esc(r.documento||'—')+'<br>Pagamento: '+esc(DV_FORMA[r.forma]||'')+(r.terceiro?' — '+esc(r.terceiro):'')+'<br>Responsável: '+esc(r.responsavel||'—')+' · lançado por '+esc(r.lancadoPor||'—')+' em '+(r.registradoEm?df(r.registradoEm)+' '+String(r.registradoEm).slice(11,16):'—')+(r.alteradoPor?' · alterado por '+esc(r.alteradoPor)+' em '+df(r.alteradoEm):'')+
     '<br>Situação: '+tg(DV_ST[r.status||'pend'][0],{[DV_ST[r.status||'pend'][0]]:DV_ST[r.status||'pend'][1]})+(r.aprovado_por?' por '+esc(r.aprovado_por)+' em '+df(r.aprovado_em):'')+(r.motivo?'<br>Motivo: '+esc(r.motivo):'')+'<br>Anexos: '+((r.anexos||[]).map((id,i)=>icAnexo(id,'📎 '+(i+1))).join(' ')||'—')+'</div>',{larga:1})}
 const dvLixo=()=>dvAll().filter(r=>r.lixo_em);
