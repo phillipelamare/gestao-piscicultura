@@ -5405,7 +5405,7 @@ function vdNotaHTML(v){const P=vdCad().params,p=vdPosicao(v.clienteId),C=FJK_COR
 function vdNotaSituacao(v,p,C){const t=(p.titulos||[]).find(x=>x.ref===v.id);
   let esta,ce;if(!t){esta='Registrada';ce=C.cinza}else if(t.aberto<=0.004){esta='Paga';ce='#1f9d55'}else if(t.pago>0.004){esta='Parcial — pago '+rs(t.pago)+', falta '+rs(t.aberto);ce='#b7791f'}else if(t.atraso>0){esta='Vencida há '+t.atraso+' dia(s)';ce='#c0392b'}else{esta=(v.venc===hoje()?'Vence hoje ('+df(v.venc)+')':'A vencer em '+df(v.venc));ce=C.az}
   const VA=(p.abertos||[]).filter(x=>x.atraso>0&&(+x.aberto||0)>0.004),vencV=VA.reduce((a,x)=>a+(+x.aberto||0),0),maiorA=VA.reduce((a,x)=>Math.max(a,+x.atraso||0),0);
-  let sit,cs,bg;if(p.aberto<=0.004){sit='QUITADO';cs='#1f9d55';bg='#e6f6ec'}else if(vencV>0.004){sit='EM ATRASO';cs='#c0392b';bg='#fdecea'}else{sit='EM DIA';cs='#1f6fb2';bg='#e8f1fa'}
+  let sit,cs,bg;if(p.aberto<=0.004){sit='QUITADO';cs='#1f9d55';bg='#e6f6ec'}else if(vencV>0.004){sit='EM ABERTO';cs='#c0392b';bg='#fdecea'}else{sit='EM DIA';cs='#1f6fb2';bg='#e8f1fa'}
   const lin=(r,v2,cor)=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span style="color:'+C.cinza+'">'+r+'</span><b style="color:'+(cor||C.esc)+';text-align:right">'+v2+'</b></div>';
   const OA=(p.abertos||[]).filter(x=>x.ref!==v.id),outros=OA.length,outrosV=OA.reduce((t,x)=>t+(+x.aberto||0),0);
   /* 20/12: saldo em aberto em destaque (faixa grande na cor da situação), na imagem e no PDF da nota */
