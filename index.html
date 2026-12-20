@@ -349,7 +349,8 @@ const rs=v=>v==null||isNaN(v)||(window.__semV&&window.__semV())?'—':(+v<0&&Mat
 const pc=v=>v==null||isNaN(v)?'—':nf(v*100,2)+'%';/* 2 casas, como no MP (08/12) */
 const pn=s=>{if(typeof s==='number')return s;s=String(s||'').trim();if(!s)return null;s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isNaN(n)?null:n};
 const hoje=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
-const d10=v=>v?String(v).slice(0,10):'';
+/* 20/12: datas vindas do MP com hora (ISO em UTC) passam para a data local da fazenda (UTC−3), como o MP mostra; ex.: 2025-05-01T00:30Z = 30/04 às 21:30 */
+const _d10=new Map();const d10=v=>{if(!v)return '';const s=String(v);if(s.length>10&&s[10]==='T'&&/(Z|[+-]\d\d:?\d\d)$/.test(s)){let r=_d10.get(s);if(r===undefined){const t=Date.parse(s);r=isNaN(t)?s.slice(0,10):new Date(t-3*3600e3).toISOString().slice(0,10);if(_d10.size>200000)_d10.clear();_d10.set(s,r)}return r}return s.slice(0,10)};
 const df=v=>{v=d10(v);return v?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4):'—'};
 const dIso=s=>{s=String(s||'').trim();const m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return /^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10):''};
 const dias=(a,b)=>Math.round((new Date(d10(b))-new Date(d10(a)))/864e5);
@@ -3337,7 +3338,7 @@ async function gravarBiometria(l,d){
     const gmd=(d.bio-bAnt)/diasGanho(dAnt,d.data),bm=pop*d.bio/1000,desp=despescadoLote(l._id).kg,g=bm+desp-(+l.biomassa_inicial||0);
     const antes={biometria:l.biometria,biomassa:l.biomassa,populacao_atual:l.populacao_atual,data_ultima_biometria:l.data_ultima_biometria,sobrev_estat:l.sobrev_estat};
     const sob=l.populacao_atual?(l.sobrev_estat??1)*pop/l.populacao_atual:l.sobrev_estat;
-    const pz=await salvar('pesagem',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,biometria:d.bio,biometria_anterior:bAnt,biometria_anterior_data:dAnt,quantidade_animais:d.qtd,peso_total:d.peso,os_tipo_biometria:d.tipoBio||null,foto:d.foto||null,populacao_atual:pop,biomassa:bm,gmd,fca:g>0?(+l.racao_fca||0)/g:null,racao_fca:+l.racao_fca||0,dias_cultivo:dias(d10(l.data_povoamento_tanque),d.data),sobrev_estat:sob,custo_kg:bm?(+l.custo_total||0)/bm:null,faturamento_esperado:bm*(+l.preco_kg||0),fk_user_responsavel:d.resp||meuUsuario()||usuario(),observacao:d.obs,observacao_agua:d.obsAgua||null,tara:d.tara??null,lote_antes:antes,gmd_acumulado:gmdAcum(l,d.bio,d.data),dias_cultivo_total:diasAcum(l,d.data),...(d.extra||{})});
+    const pz=await salvar('pesagem',{data:d.data,fk_lote:l._id,fk_tanque:l.fk_tanque,os_classificacao:l.os_classificacao||null,os_fase:l.os_fase||null,biometria:d.bio,biometria_anterior:bAnt,biometria_anterior_data:dAnt,quantidade_animais:d.qtd,peso_total:d.peso,os_tipo_biometria:d.tipoBio||null,foto:d.foto||null,populacao_atual:pop,biomassa:bm,gmd,fca:g>0?(+l.racao_fca||0)/g:null,racao_fca:+l.racao_fca||0,dias_cultivo:dias(d10(l.data_povoamento_tanque),d.data),sobrev_estat:sob,custo_kg:bm?(+l.custo_total||0)/bm:null,faturamento_esperado:bm*(+l.preco_kg||0),fk_user_responsavel:d.resp||meuUsuario()||usuario(),observacao:d.obs,observacao_agua:d.obsAgua||null,tara:d.tara??null,lote_antes:antes,gmd_acumulado:gmdAcum(l,d.bio,d.data),dias_cultivo_total:diasAcum(l,d.data),...(d.extra||{})});
     if(!l.data_ultima_biometria||d10(d.data)>=d10(l.data_ultima_biometria)){Object.assign(l,{biometria:d.bio,biomassa:bm,populacao_atual:pop,sobrev_estat:sob,data_ultima_biometria:d.data});await salvar('lote',l)}
     return {gmd,bm,id:pz&&pz._id}}
 /* =================== Mortalidade (igual ao Meu Pescado) =================== */
