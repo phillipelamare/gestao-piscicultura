@@ -74,7 +74,7 @@
     if(n){mexido.add(rc);avisar(rc,r,orig)}}
   function telaVisivel(){const t=document.getElementById('tela');if(t)return t;return document.querySelector('.tela:not([hidden])')}
   function recipientes(){const l=[...document.querySelectorAll('.fundo')];const t=telaVisivel();if(t)l.push(t);return l}
-  let acao=0;['click','keydown'].forEach(t=>document.addEventListener(t,ev=>{if(ev.isTrusted&&(t==='click'||ev.key==='Enter'))acao=Date.now()},true));
+  let acao=0;['click','keydown'].forEach(t=>document.addEventListener(t,ev=>{if(ev.isTrusted&&(t==='click'||ev.key==='Enter'||ev.key==='F2'||ev.key==='F3'||((ev.ctrlKey||ev.metaKey)&&(ev.key==='s'||ev.key==='S'))))acao=Date.now() /* 20/12: atalhos de gravar (F2/F3/Ctrl+S) contam como ação da pessoa */},true));
   /* digitação: marca e guarda */
   const aoDigitar=ev=>{if(!ev.isTrusted)return;const el=ev.target;if(!el||!el.matches||!el.matches('input,textarea,select')||ignora(el))return;const rc=recipiente(el);if(!rc)return;
     marcaInicio(rc,el);mexido.add(rc);salvo.delete(rc);clearTimeout(aoDigitar.t);aoDigitar.t=setTimeout(()=>guardar(rc),250)};
