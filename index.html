@@ -6482,7 +6482,7 @@ async function dvSobeAnexos(){if(SIM||!DB.sb||navigator.onLine===false)return;fo
 const DV_ULT={resp:'',data:'',forma:'',re:false};
 const dvResps=()=>{const us=all('user').filter(u=>!u.excluido&&u.ativo!==false);const v=us.filter(u=>nivelDe(u)==='vendedor').map(u=>u.nome);const o=opUsuarios().map(u=>u.t).filter(n=>!v.includes(n));return [...new Set(v.concat(o))].filter(Boolean)};
 /* formulário simples de lançamento; rascunho em tempo real no aparelho (não se perde ao fechar, cair a internet ou trocar de tela) */
-function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv();const ed=o.ed;const cfg=dvCfg();let anx=[];const anxAnt=ed?(ed.anexos||[]).slice():[];
+function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv();box.setAttribute('data-norasc','1');/* 20/12: rascunho só o próprio (por semana); o rascunho automático geral (rascunho.js) não devolve os campos depois do F2 */const ed=o.ed;const cfg=dvCfg();let anx=[];const anxAnt=ed?(ed.anexos||[]).slice():[];
   /* 20/12: rascunho por semana (não passa de uma semana para outra); o rascunho antigo, único, é movido para a semana da data dele */
   const semO=o.sem||(ed?dvSemDe(ed):'');const RK=ed?'gp_dv_rasc_'+ed.id:'gp_dv_rasc_sem_'+semO;let R=null;
   try{const old=JSON.parse(localStorage.getItem('gp_dv_rasc')||'null');if(old){if(old.data&&!localStorage.getItem('gp_dv_rasc_sem_'+vdSeg(old.data)))localStorage.setItem('gp_dv_rasc_sem_'+vdSeg(old.data),JSON.stringify(old));localStorage.removeItem('gp_dv_rasc')}R=JSON.parse(localStorage.getItem(RK)||'null')}catch(e){}
