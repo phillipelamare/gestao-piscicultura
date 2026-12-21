@@ -594,7 +594,7 @@ const NAV={pilha:[],guarda:null,
   const tl=$('#tela');tl.innerHTML='';const vd=$('#vdWrap');if(vd)vd.hidden=true;
   if(regrasPerfil().semAcesso){b.hidden=true;tl.innerHTML='<div class="caixa" style="max-width:520px;margin:40px auto;text-align:center"><div style="font-size:40px">🔒</div><h2 style="color:#0c4761">Acesso não liberado</h2><p>O usuário <b>'+esc(meuEmail()||'-')+'</b> não está cadastrado em Colaboradores.<br>Procure o Administrador para liberar o acesso.</p><button class="btn" onclick="sair()">Sair</button></div>';try{const r=$('#rail');if(r)r.style.display='none'}catch(e){}return}
   try{const r=$('#rail');if(r&&(r.style.display==='none'||window._railNv!==meuNivel().id)){r.style.display='';r.innerHTML='';montarRail()}}catch(e){}
-  cur.fn(tl);try{marcarRail()}catch(e){}try{setTimeout(()=>window.FJK_RASCUNHO&&FJK_RASCUNHO.oferecer(tl),180)}catch(e){}}};
+  cur.fn(tl);try{marcarRail()}catch(e){}try{setTimeout(()=>window.FJK_RASCUNHO&&FJK_RASCUNHO.oferecer&&FJK_RASCUNHO.oferecer(tl),180)}catch(e){}}};
 /* =================== RASCUNHO AUTOMÁTICO (10/12) — tudo o que é digitado num formulário fica guardado NO APARELHO até ser gravado ===================
    • não grava no banco enquanto se digita (registro incompleto não entra na base);
    • ao reabrir o formulário: faixa "Rascunho não gravado — Recuperar / Descartar";
@@ -1473,7 +1473,7 @@ function janela(titulo,html,{peq,botoes,larga,cheia}={}){
       const c=b.t==='Excluir'?'er':b.t==='Cancelar'?'branco':/^(Salvar|Confirmar|Entrar|Gerar)$/.test(b.t)?'ok':(b.c||'');
       x.className='btn '+c;x.textContent=b.t;x.onclick=()=>b.fn(fechar);r.appendChild(x)})}
   ativarCampos(f);
-  setTimeout(()=>{try{document.body.contains(f)&&window.FJK_RASCUNHO&&FJK_RASCUNHO.oferecer(f)}catch(e){}},150);
+  setTimeout(()=>{try{document.body.contains(f)&&window.FJK_RASCUNHO&&FJK_RASCUNHO.oferecer&&FJK_RASCUNHO.oferecer(f)}catch(e){}},150);
   /* teclado (10/12): ao abrir uma janela o foco vai para o primeiro campo; sem campos, para o botão principal — Tab e Enter funcionam sem mouse */
   setTimeout(()=>{if(!document.body.contains(f)||f.contains(document.activeElement))return;const c=f.querySelector('.jc input:not([type=hidden]):not([disabled]):not([readonly]),.jc select:not([disabled]),.jc textarea');if(c&&!touch)return c.focus();const b=f.querySelector('.jr .btn.ok')||f.querySelector('.jr .btn:last-child');b&&b.focus()},60);
   return {el:f.querySelector('.jc'),fechar,raiz:f};
@@ -5096,13 +5096,17 @@ function dopEditor(box,r,modo,aoMudar){cssDop();GEO.ligar();{const vig=()=>{if(!
 const dopAprova=(r,pv)=>{r.status='apr';r.aprovado_por=usuario();r.aprovado_em=new Date().toISOString();r.previa=pv||dopPrevia(r);delete r.motivo};
 /* 20/12: ao aprovar, lança a biometria média da despesca no manejo Biometria (igual a um lançamento direto), uma única vez por despesca.
    Média = líquido dos bags com peixes contados ÷ peixes contados (regra: sempre pelo líquido despescado original). */
-async function dopBiometria(r){try{if(r.bio_pesagem){const ja=get('pesagem',r.bio_pesagem);if(ja&&!ja.excluido)return null}
+/* 20/12: biometria já lançada para o tanque da despesca — pela Conciliação, pela Aprovação ou direto no Manejo (mesmo lote e data) */
+function dopBioJa(r){if(!r)return null;const v=id=>{const p=id&&get('pesagem',id);return p&&!p.excluido?p:null};const p=v(r.conc_bio&&r.conc_bio.id)||v(r.bio_pesagem);if(p)return p;if(!r.lote||!r.data)return null;
+  return all('pesagem').filter(p=>!p.excluido&&String(p.fk_lote)===String(r.lote)&&d10(p.data)===r.data).sort((a,b)=>String(b['Modified Date']||'').localeCompare(String(a['Modified Date']||'')))[0]||null}
+function dopBioOrig(r,p){if(!p)return '';if(r.conc_bio&&r.conc_bio.id===p._id)return 'Conciliação';if(r.bio_pesagem===p._id||p.origem==='despesca_operacional')return 'Aprovação da despesca';return 'Manejo › Biometria'}
+async function dopBiometria(r){try{if(dopBioJa(r))return null;
   const l=get('lote',r.lote),t=dopTot(r);if(!l||!(t.med>0)||!t.pe||!r.data)return null;const liC=t.med*t.pe;
   const res=await gravarBiometria(l,{data:r.data,bio:Math.round(t.med*1e4)/10,qtd:t.pe,peso:Math.round(liC*1e3)/1e3,tipoBio:'Despesca',resp:null,
     obs:'Biometria média da despesca operacional de '+df(r.data)+' ('+nf(t.pe)+' peixes contados, '+nf(liC,3)+' kg líquidos)',extra:{origem:'despesca_operacional',fk_despesca_oper:r.id}});
   if(res&&res.id){r.bio_pesagem=res.id;return res.id}}catch(e){console.error(e);aviso('Não foi possível lançar a biometria automática: '+(e.message||e),true)}return null}
 /* 20/12: ao aprovar, pergunta por tanque se atualiza a biometria do lote para a média da despesca; o Aprovar só libera depois da escolha */
-function dopJanelaAprovar(R,tit,gravaR,fim){const temB=i=>{const x=R[i].bio_pesagem&&get('pesagem',R[i].bio_pesagem);return !!(x&&!x.excluido)};
+function dopJanelaAprovar(R,tit,gravaR,fim){const temB=i=>!!dopBioJa(R[i]);
   const dec=R.map((r,i)=>temB(i)?'sim':null);let P=R.map(r=>dopPrevia(r));
   const j=janela(tit,'<div id="dopAp"></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{const pi=R.findIndex((x,i)=>!dec[i]&&P[i].bio);if(pi>=0){const q=j.el.querySelector('[data-dbq="'+pi+'"]');if(q){q.scrollIntoView({behavior:'smooth',block:'center'});q.style.boxShadow='0 0 0 4px #e0a40088';setTimeout(()=>{q.style.boxShadow=''},2500)}const nP=R.filter((x,i)=>!dec[i]&&P[i].bio).length;return info('Para aprovar, defina antes a biometria '+(nP>1?'dos '+nP+' tanques destacados':'do tanque <b>'+esc(P[pi].tanque)+'</b>')+': clique em <b>Atualizar</b> (lança a biometria média da despesca no lote) ou em <b>Não, manter</b> (mantém a biometria atual).','Defina a biometria do tanque')}R.forEach((x,i)=>{dopAprova(x,P[i]);gravaR(x)});f();fim()}}]});
   const btA=[...j.raiz.querySelectorAll('.jr button')].find(b=>b.textContent.trim()==='Aprovar');
@@ -6206,7 +6210,7 @@ function vdcSemana(ini){const S=vdAjqSemana(ini),a=S.a,T=vdcTotais(a);
   R.forEach(x=>{if(feitos.includes(x)){x.rows=x.r.conc_desp.rows.map(w=>Object.assign({},w,{lvo:vdcVivo('lotevendidos',w.lv)})).filter(w=>w.lvo);x.feito=true}
     else{x.rows=[];['doa','ban','mur'].forEach(k=>{const kg=P[x.r._id][k];if(!(kg>0))return;const val=vdR2(kg*pk(k));x.rows.push({comp:vdcCli(k),dest:k,kg,un:0,val})});
       let ua=0;x.rows.forEach((w,i)=>{if(i<x.rows.length-1){w.un=x.aj?Math.round(x.est*w.kg/x.aj):0;ua+=w.un}else w.un=Math.max(0,x.est-ua)})}
-    x.bio=vdcVivo('pesagem',x.r.conc_bio&&x.r.conc_bio.id);x.desp=!!x.feito;x.apto=x.r.status==='apr'&&S.encerrada&&!!x.lote});
+    x.bio=dopBioJa(x.r);x.bioOrig=dopBioOrig(x.r,x.bio);x.desp=!!x.feito;x.apto=x.r.status==='apr'&&S.encerrada&&!!x.lote});
   /* como no MP: o último tanque de cada destino absorve os centavos para fechar o valor da semana */
   if(VDC_COMPAT_MP)VDC_DEST.forEach(([k])=>{const all=W.R.flatMap(x=>x.rows.map(w=>({x,w}))).filter(o=>o.w.dest===k);const liv=all.filter(o=>!o.x.feito);if(!liv.length)return;const u=liv[liv.length-1].w;const outros=all.filter(o=>o.w!==u).reduce((s,o)=>s+(+o.w.val||0),0);u.val=vdR2(T[k].val-outros)});
   return W}
@@ -6235,7 +6239,7 @@ function telaVdConc(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML=
     '<div class="tw"><table class="t"><thead><tr><th>Destino / cliente</th><th class="n">Saída da semana</th><th class="n">Valor da semana</th><th class="n">Nos tanques</th><th class="n">Conferência</th><th class="n">Despescado</th><th class="n">Faturado</th></tr></thead><tbody>'+linhaDest+
     '</tbody><tfoot><tr class="tot"><td><b>Total</b></td><td class="n"><b>'+kg(vdR3(tots.kg))+'</b></td><td class="n"><b>'+rs(tots.val)+'</b></td><td class="n"><b>'+kg(ajTot)+'</b></td><td class="n" colspan="3"><small>Peso líquido ajustado dos tanques = saída da semana (A − quebra)</small></td></tr></tfoot></table></div>';
   const linhas=W.R.map((x,i)=>{const r=x.r,l=x.lote;const motivo=!l?'Sem lote vinculado':r.status!=='apr'?'Aguardando aprovação':!W.encerrada?'Aguardando fechamento da semana':'';
-    const bioC=x.bio?st(1,'✔ '+nf(+x.bio.biometria||0,2)+' g')+' <button class="btn pq sec" data-vb="x" data-i="'+i+'" title="Desfazer biometria"'+(x.desp?' disabled':'')+'>↺</button>':(x.apto?'<button class="btn pq ok" data-vb="l" data-i="'+i+'">⚖ Lançar biometria</button>':st(0,'⏳ '+(motivo||'Pendente')));
+    const bioC=x.bio?st(1,'✔ '+nf(+x.bio.biometria||0,2)+' g')+'<br><small style="color:#667">lançada em '+df(x.bio.data)+(x.bioOrig&&x.bioOrig!=='Conciliação'?' · '+esc(x.bioOrig):'')+'</small> <button class="btn pq sec" data-vb="x" data-i="'+i+'" title="Desfazer biometria"'+(x.desp?' disabled':'')+'>↺</button>':(x.apto?'<button class="btn pq ok" data-vb="l" data-i="'+i+'">⚖ Lançar biometria</button>':st(0,'⏳ '+(motivo||'Pendente')));
     const comp=x.rows.map(w=>'<small style="display:block;white-space:nowrap">'+(x.desp?'✔ ':'')+esc(nomeP(w.comp)||vdcNomeDest(w.dest))+': '+vdKg(w.kg)+' kg · '+nf(w.un)+' un · '+rs(w.val)+'</small>').join('')+(x.desp?'':'<small style="color:#889">(padrão — edite no lançamento)</small>');
     const desC=x.desp?'<button class="btn pq sec" data-vd="x" data-i="'+i+'" title="Desfazer despescas (e faturamentos)">↺ Desfazer</button>':(x.apto&&x.bio?'<button class="btn pq ok" data-vd="l" data-i="'+i+'">🎣 Lançar despesca</button>':st(0,'⏳ '+(motivo||(x.bio?'Pendente':'Lance a biometria antes'))));
     const fatC=x.desp?x.rows.map((w,j)=>+w.lvo.valor_venda>0?'<div style="white-space:nowrap">'+st(1,'✔ '+esc(nomeP(w.lvo.fk_comprador)||'-')+': '+rs(w.lvo.valor_venda))+'</div>':'<div><button class="btn pq ok" data-vf="'+j+'" data-i="'+i+'">💰 Faturar '+esc(nomeP(w.comp)||vdcNomeDest(w.dest))+'</button></div>').join(''):st(0,'⏳ Após a despesca');
@@ -6312,7 +6316,7 @@ function vdcBiometria(x,depois){const r=x.r,l=get('lote',r.lote);if(!l)return av
      prox:'Confirmar',ok:async()=>{const res=await gravarBiometria(l,{data:C.data,bio:C.bio,qtd:C.tipo==='Completa'?C.qtd:1,peso:C.tipo==='Completa'?C.peso:C.bio,tipoBio:C.tipo,pop:l.populacao_atual,resp:C.resp,obs:C.obs,obsAgua:C.obsAgua,extra:{origem:'Conciliação Venda x Manejo',fk_desp_oper:r._id}});
        const o=Object.assign({},DOP.um(r._id)||r);o.conc_bio={id:res&&res.id,bio:C.bio,em:new Date().toISOString(),por:usuario()||''};DOP.grava(o);aviso('Biometria lançada no Manejo.');depois&&depois();return true}}],C)}
 function vdcDesfazBio(x,depois){if(x.desp)return aviso('Desfaça a despesca antes.',true);const p=x.bio;if(!p)return;
-  confirmar('Desfazer a biometria de <b>'+df(p.data)+'</b> ('+nf(p.biometria,2)+' g) do tanque '+esc(dopNomeT(x.r))+'?<br><small>O lançamento é excluído do Manejo e o lote volta aos valores anteriores.</small>',async()=>{await desfazer('pesagem',p);const o=Object.assign({},DOP.um(x.r._id)||x.r);delete o.conc_bio;DOP.grava(o);aviso('Biometria desfeita.');depois&&depois()},{sim:'Desfazer'})}
+  confirmar('Desfazer a biometria de <b>'+df(p.data)+'</b> ('+nf(p.biometria,2)+' g) do tanque '+esc(dopNomeT(x.r))+'?<br><small>O lançamento é excluído do Manejo e o lote volta aos valores anteriores.</small>',async()=>{await desfazer('pesagem',p);const o=Object.assign({},DOP.um(x.r._id)||x.r);delete o.conc_bio;if(o.bio_pesagem===p._id)delete o.bio_pesagem;DOP.grava(o);aviso('Biometria desfeita.');depois&&depois()},{sim:'Desfazer'})}
 /* ---------- ② despesca: uma por destino (gravarDespesca, a mesma do Manejo) ---------- */
 async function vdcDespesaDoacao(lv,C){const pago=C.st==='Recebido';
   const fc=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:pago?'Pago':'A pagar',os_categoria:'Despesas variáveis diretas',subcategoria:'Doação',valor:C.total,descricao:'Doação de peixe - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg) — despesa da doação (receita e despesa à parte)',fk_parceiro:C.comp,data_entrada:C.data,data_cobranca:C.receb,data_pagamento:pago?C.receb:null,os_forma_pagamento:C.forma||null,parcela:1,fk_lote_vendido:[lv._id],fk_conta_bancaria:C.conta,doacao:true});
