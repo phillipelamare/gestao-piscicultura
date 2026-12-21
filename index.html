@@ -604,8 +604,8 @@ const NAV={pilha:[],guarda:null,
 window.FJK_RASCUNHO=(function(){const LS='gp_rasc',VAL=7*864e5;
   const ler=()=>{const o=ls.get(LS,{})||{},t=Date.now();let m=false;Object.keys(o).forEach(k=>{if(!o[k]||t-o[k].ts>VAL){delete o[k];m=true}});if(m)ls.set(LS,o);return o},grava=o=>{try{ls.set(LS,o)}catch(e){}};
   const pagKey=()=>'T:'+NAV.pilha.slice(1).map(x=>x.t).join(' › ');
-  const fora=()=>/(^|› )(Venda In Natura|Venda de Bandas|Despesca operacional|Manual|Extrato In Natura|Extrato de Bandas)$/.test(pagKey().slice(2));
-  const ign=e=>{const tp=(e.type||'').toLowerCase();if(['hidden','file','password','button','submit','search','range','color'].includes(tp))return true;if(e.closest('.cbx')&&e.tagName!=='SELECT')return true;if(e.closest('[data-norasc]'))return true;
+  const fora=()=>/(^|› )(Venda In Natura|Venda de Bandas|Despesca operacional|Manual|Extrato In Natura|Extrato de Bandas|Despesas de Vendas)$/.test(pagKey().slice(2));
+  const ign=e=>{const tp=(e.type||'').toLowerCase();if(['hidden','file','password','button','submit','search','range','color'].includes(tp))return true;if(e.closest('.cbx')&&e.tagName!=='SELECT')return true;if(e.closest('[data-norasc]'))return true;if(e.id==='sn'&&e.closest('.fundo'))return true;/* senha da gestão nunca vai para o rascunho */
     const s=((e.id||'')+' '+(e.name||'')+' '+(e.placeholder||'')).toLowerCase();return /busca|buscar|filtr|pesquis|procurar|🔎/.test(s)||/^(vv|vx|vf|mnB|vrd|vrf|fp)/.test(e.id||'')||e.disabled};
   const temSalvar=c=>!!c&&[...c.querySelectorAll('button')].some(b=>b.classList.contains('ok')||/salvar|gravar|confirmar|lançar|registrar|cadastrar|emitir/i.test(b.textContent||''));
   /* contexto do campo: janela aberta ou caixa de formulário da tela */
@@ -6487,6 +6487,8 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
   const semO=o.sem||(ed?dvSemDe(ed):'');const RK=ed?'gp_dv_rasc_'+ed.id:'gp_dv_rasc_sem_'+semO;let R=null;
   try{const old=JSON.parse(localStorage.getItem('gp_dv_rasc')||'null');if(old){if(old.data&&!localStorage.getItem('gp_dv_rasc_sem_'+vdSeg(old.data)))localStorage.setItem('gp_dv_rasc_sem_'+vdSeg(old.data),JSON.stringify(old));localStorage.removeItem('gp_dv_rasc')}R=JSON.parse(localStorage.getItem(RK)||'null')}catch(e){}
   const naSem=d=>!!d&&!!semO&&d>=semO&&d<=somaDias(semO,6);
+  /* rascunho igual a uma despesa já gravada (mesma data, categoria, valor e descrição) é descartado */
+  if(R&&!ed){const vR=num(R.valor),dR=String(R.descricao||'').trim();if(dvL().some(x=>x.data===R.data&&x.categoria===R.categoria&&Math.abs((+x.valor||0)-vR)<0.005&&String(x.descricao||'').trim()===dR)){R=null;try{localStorage.removeItem(RK)}catch(e){}}}
   const RS=dvResps();const v0=R||(ed?Object.assign({},ed,{valor:String(ed.valor).replace('.',','),forma:ed.forma==='maos'?'especie':ed.forma==='cartao'?'pix':ed.forma}):{data:naSem(DV_ULT.data)?DV_ULT.data:(semO||hoje()),forma:'',responsavel:DV_ULT.resp||RS[0]||''});
   box.innerHTML='<div class="caixa"><b style="color:#0b3a5a">'+(ed?'Editar despesa':'Lançar despesa')+'</b>'+(R?' <small class="tag t-am" id="dvRs" style="cursor:pointer" title="Clique para descartar o rascunho">rascunho recuperado ✕</small>':'')+'<div class="form" style="margin-top:6px">'+
    '<div class="f s4"><label>Data*</label><input type="date" id="dvD" value="'+esc(v0.data||'')+'"><small id="dvS" style="color:#0f6788"></small></div>'+
@@ -6511,11 +6513,14 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
   if(g('#dvCe'))g('#dvCe').onclick=()=>dvEditorCats(mp=>{const s=g('#dvC');if(!s)return;const v=mp[s.value]||s.value;s.innerHTML='<option value="">Selecionar</option>'+dvCats().map(c=>'<option>'+esc(c)+'</option>').join('');s.value=dvCats().includes(v)?v:'';guarda()});
   g('#dvTn').onclick=()=>{const j=janela('Cadastrar pessoa para reembolso','<div class="form"><div class="f s12"><label>Nome</label><input id="dvNt"></div></div>',{peq:1,botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',c:'ok',fn:async f=>{const n=j.el.querySelector('#dvNt').value.trim();if(!n)return;const c=dvCfg();c.terceiros=[...new Set((c.terceiros||[]).concat(n))];await dvSalvaCfg(c);f();const s=g('#dvTe');s.insertAdjacentHTML('beforeend','<option>'+esc(n)+'</option>');s.value=n;guarda()}}]});setTimeout(()=>j.el.querySelector('#dvNt').focus(),30)};
   const lerTxt=()=>({data:g('#dvD').value,categoria:g('#dvC').value,valor:g('#dvV').value,descricao:g('#dvX').value,documento:g('#dvDoc').value,forma:(box.querySelector('[name=dvF]:checked')||{}).value||'',terceiro:g('#dvTe').value,responsavel:g('#dvR').value,setor:(box.querySelector('[name=dvSe]:checked')||{}).value||'comum'});
-  const guarda=()=>{try{const t=lerTxt();if(!ed&&!t.categoria&&!t.valor&&!t.descricao&&!t.documento)localStorage.removeItem(RK);else localStorage.setItem(RK,JSON.stringify(t))}catch(e){}};
+  let dvFim=false;/* 20/12: depois de gravar, nenhum evento (blur/change ao redesenhar) volta a salvar o rascunho */
+  const guarda=()=>{if(dvFim||!box.isConnected)return;try{const t=lerTxt();if(!ed&&!t.categoria&&!t.valor&&!t.descricao&&!t.documento)localStorage.removeItem(RK);else localStorage.setItem(RK,JSON.stringify(t))}catch(e){}};
   ['#dvD','#dvC','#dvV','#dvX','#dvDoc','#dvTe','#dvR'].forEach(s=>{g(s).addEventListener('input',guarda);g(s).addEventListener('change',guarda)});box.querySelectorAll('[name=dvSe]').forEach(x=>x.addEventListener('change',guarda));
-  if(g('#dvRs'))g('#dvRs').onclick=()=>{try{localStorage.removeItem(RK)}catch(e){}dvForm(box,o)};
+  if(g('#dvRs'))g('#dvRs').onclick=()=>{dvFim=true;try{localStorage.removeItem(RK)}catch(e){}dvForm(box,o)};
   const ler=()=>{const t=lerTxt();return Object.assign(t,{valor:num(t.valor),descricao:t.descricao.trim(),documento:t.documento.trim()})};
-  const gravar=async(F,extra)=>{if(!F.data)return aviso('Informe a data.',true);if(F.data<DV_INI)return aviso('As despesas de vendas começam na semana de 07/12/2026.',true);
+  let dvOcup=false;/* 20/12: impede gravar duas vezes (duplo clique / Enter repetido) */
+  const gravar=async(F,extra)=>{if(dvOcup)return;dvOcup=true;try{return await gravar0(F,extra)}finally{dvOcup=false}};
+  const gravar0=async(F,extra)=>{if(!F.data)return aviso('Informe a data.',true);if(F.data<DV_INI)return aviso('As despesas de vendas começam na semana de 07/12/2026.',true);
     const sm=semDe(F.data),st=dvSemReg(sm).status;if(st!=='aberta'&&!(regrasPerfil().admin&&st==='enviada'))return aviso('A semana '+vdDescSem(sm)+' está '+DV_SST[st][0].toLowerCase()+'. '+(st==='enviada'?'Reabra a semana para lançar.':'Peça ao administrador para liberar.'),true);
     /* 20/12: despesas não dependem mais do encerramento da despesca (controle pela semana das despesas) */if(!F.categoria)return aviso('Selecione a categoria.',true);if(!(F.valor>0))return aviso('Informe o valor.',true);
     if(!F.forma)return aviso('Selecione a forma de pagamento.',true);if(F.forma==='terceiro'&&!F.terceiro)return aviso('Escolha quem pagou (reembolso).',true);if(!F.responsavel)return aviso('Selecione o responsável.',true);
@@ -6523,10 +6528,11 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
     const r=Object.assign({},base,{id:base.id||('dv-'+uid()),tp,data:F.data,sem:sm,categoria:F.categoria,valor:Math.round(F.valor*100)/100,descricao:F.descricao,documento:F.documento,forma:F.forma,terceiro:F.forma==='terceiro'?F.terceiro:'',responsavel:F.responsavel,setor:DV_SETOR[F.setor]?F.setor:'comum',
       status:ed&&adm?(ed.status||'pend'):(ed&&ed.status==='recus'?'recus':'pend'),alteradoEm:ag},extra||{});r._id=r.id;if(!ed){r.registradoEm=ag;r.lancadoPor=usuario()||''}else{r.alteradoPor=usuario()||'';r.editada=true}
     const ids=anxAnt.slice(),pend=[];for(const a of anx){const id=(SIM||!DB.sb||navigator.onLine===false)?null:await salvarAnexo(a,{ref:tp,ref_id:r.id});if(id)ids.push(id);else pend.push(a)}
-    r.anexos=ids;r.anexos_pend=(base.anexos_pend||[]).concat(pend);await salvar(tp,r);anx=[];try{localStorage.removeItem(RK)}catch(e){}
+    r.anexos=ids;r.anexos_pend=(base.anexos_pend||[]).concat(pend);dvFim=true;let rk0=null;try{rk0=localStorage.getItem(RK);localStorage.removeItem(RK)}catch(e){}/* apaga o rascunho ANTES de gravar: a tela pode ser redesenhada durante a gravação */
+    try{await salvar(tp,r)}catch(e){dvFim=false;try{if(rk0)localStorage.setItem(RK,rk0)}catch(_){}throw e}anx=[];
     aviso((ed?'Despesa alterada':'Despesa lançada')+' — '+rs(r.valor)+' ('+r.categoria+').');if(pend.length)aviso(pend.length+' anexo(s) serão enviados quando houver internet.');
     DV_ULT.resp=F.responsavel;DV_ULT.data=F.data;DV_ULT.forma=F.forma;DV_ULT.re=true;if(o.depois)o.depois(r);else NAV.re()};
-  g('#dvOk').onclick=()=>lancar();if(g('#dvCa'))g('#dvCa').onclick=()=>{try{localStorage.removeItem(RK)}catch(e){}o.depois&&o.depois(null)};
+  g('#dvOk').onclick=()=>lancar();if(g('#dvCa'))g('#dvCa').onclick=()=>{dvFim=true;try{localStorage.removeItem(RK)}catch(e){}o.depois&&o.depois(null)};
   /* 20/12: fluxo de campos otimizado (computador e celular): Enter/Próximo avança na ordem Data → Categoria → Valor → Forma de pagamento (teclas 1–4) → [Quem pagou] → Descrição → Documento → Responsável → Lançar;
      escolher categoria, forma ou responsável avança sozinho; F2 ou Ctrl+Enter lança de qualquer campo; em erro, o cursor vai para o campo que falta */
   const fRad=()=>box.querySelector('[name=dvF]:checked')||box.querySelector('[name=dvF]');
@@ -6536,7 +6542,7 @@ function dvForm(box,o){/* o={ed:registro, sem:semana da tela, depois:fn} */cssDv
   const falta=F=>!F.data?'#dvD':!F.categoria?'#dvC':!(F.valor>0)?'#dvV':!F.forma?'[name=dvF]':F.forma==='terceiro'&&!F.terceiro?'#dvTe':!F.responsavel?'#dvR':null;
   const lancar=()=>{const F=ler(),f=falta(F);if(f){const x=box.querySelector(f);if(x){x.focus();x.scrollIntoView({block:'center',behavior:'smooth'})}}gravar(F)};
   /* 20/12: Nova despesa só por clique ou F4 (fora do caminho do Enter/Tab) */
-  const novaD=()=>{if(ed)return;try{localStorage.removeItem(RK)}catch(_){}const d=g('#dvD').value,rp=g('#dvR').value;DV_ULT.data=d;DV_ULT.resp=rp;dvForm(box,o);setTimeout(()=>{const c=box.querySelector('#dvC');c&&c.focus()},60)};
+  const novaD=()=>{if(ed)return;dvFim=true;try{localStorage.removeItem(RK)}catch(_){}const d=g('#dvD').value,rp=g('#dvR').value;DV_ULT.data=d;DV_ULT.resp=rp;dvForm(box,o);setTimeout(()=>{const c=box.querySelector('#dvC');c&&c.focus()},60)};
   if(g('#dvNv'))g('#dvNv').onclick=novaD;
   if(!ed){const kh=e=>{if(!box.isConnected||!box.querySelector('#dvNv'))return document.removeEventListener('keydown',kh);if(e.key==='F4'&&!document.querySelector('.fundo')&&!box.contains(e.target)){e.preventDefault();novaD()}};document.addEventListener('keydown',kh)}
   box.addEventListener('keydown',e=>{if(e.key==='F4'&&!ed){e.preventDefault();novaD();return}if(e.key==='F2'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))||((e.ctrlKey||e.metaKey)&&(e.key==='s'||e.key==='S'))){e.preventDefault();e.stopPropagation();lancar();return}
