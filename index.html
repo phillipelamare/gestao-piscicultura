@@ -3916,6 +3916,8 @@ function faturarDespesca(lv,op){
   if(!lv)return;const U=ult('fat',{});const P=lv.conc_pre||null;
   const C={refQ:'kg',refP:'pkg',comp:lv.fk_comprador||''/* 09/12: comprador sempre em branco para escolher (não repete o último) */,kg:+lv.biomassa||0,un:+lv.populacao||0,total:0,pkg:0,data:d10(lv.data_despesca)||hoje(),desc:'',parc:1,conta:contaPadrao(),receb:d10(lv.data_despesca)||hoje(),st:'',forma:U.forma||'',nf:''};
   /* 15/12: despesca vinda da Conciliação Venda x Manejo — comprador e valor pré-preenchidos (editáveis) */if(P){if(!C.comp)C.comp=P.comp||'';C.total=+P.val||0;C.pkg=C.kg?C.total/C.kg:0;C.desc=(P.dest==='doa'?'Doação de peixe - ':'Venda de peixe - ')+lv.nome_lote+' ('+nf(C.kg,2)+' kg) — '+P.nome+', '+vdDescSem(P.semana)}
+  /* 24/12: venda ao Setor de Vendas — vencimento padrão (Configurações) e status Recebido sugerido (editáveis) */
+  {const SC=setorCli();if(SC&&C.comp===SC){const sc=dvSetorCfg();C.receb=somaDias(C.data,+sc.venc||10);C.st='Recebido';C.desc='Venda de peixe ao Setor de Vendas - '+lv.nome_lote+' ('+nf(C.kg,2)+' kg)'+(P&&P.semana?' — '+vdDescSem(P.semana):'')}}
   const ck=lv.biomassa?(+lv.custo_lote||0)/lv.biomassa:0;
   const jF=assistente('Valor faturado no lote',[
     {html:C=>'<style>.fatc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px}.fatc>div{border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;border:1px solid}.fatc i{font-style:normal;font-size:24px;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;flex:0 0 42px}.fatc small{display:block;font-size:11.5px;letter-spacing:.4px;text-transform:uppercase;font-weight:600;opacity:.8}.fatc b{display:block;font-size:22px;line-height:1.15;margin-top:2px}.fatc b em{font-style:normal;font-size:14px;font-weight:600;margin-left:3px}.fatc .f1{background:#eaf3fb;border-color:#b9d5ec;color:#0c4761}.fatc .f2{background:#eaf7ef;border-color:#b6e0c4;color:#1d6b3c}.fatc .f3{background:#fff4ea;border-color:#f5cfa9;color:#b34700}@media(max-width:600px){.fatc{grid-template-columns:1fr}}</style>'+
@@ -3944,9 +3946,26 @@ function faturarDespesca(lv,op){
      ok:async b=>{const g=id=>b.querySelector(id);C.conta=g('#fct').value;C.receb=g('#frc').value;C.st=g('#fst').value;C.forma=g('#ffp').value;C.nf=g('#fnf').value;if(!C.st)return 'Selecione o status da venda.';const f=g('#fax').files[0];if(f){try{C.nfArq=await lerArquivo(f)}catch(e){return e.message}}return C.receb?true:'Informe a data de recebimento.'}},
     {html:C=>'<p><b>'+esc(lv.nome_lote)+'</b></p>'+kv('Valor faturado',rs(C.total))+kv('Data da venda',df(C.data))+kv('Parcelas',C.parc)+kv('Comprador',esc(nomeP(C.comp)))+kv('Conta bancária',esc((get('conta_bancaria',C.conta)||{}).nome_conta||'—'))+kv('Data de recebimento',df(C.receb))+kv('Status da venda',C.st)+kv('Forma de pagamento',C.forma||'-')+kv('Nº da nota fiscal',esc(C.nf)||'-')+kv('Nota fiscal anexada',C.nfArq?esc(C.nfArq.nome):'-')+kv('Descrição',esc(C.desc)||'-')+
        '<p>Você tem certeza que as informações estão corretas?</p><label class="rd"><input type="checkbox" id="fk2"> Tenho certeza de que as informações estão corretas</label>',
-     prox:'Confirmar',ok:async b=>{if(!b.querySelector('#fk2').checked)return 'Marque a confirmação.';await gravarFaturamento(lv,C);if(VDC_DOACAO_DESPESA&&C.comp&&C.comp===vdcCli('doa')){await vdcDespesaDoacao(lv,C);aviso('Doação: lançada também a despesa de igual valor no fluxo de caixa (receita e despesa se anulam).')}gUlt('fat',{comp:C.comp,forma:C.forma});NAV.re();if(op&&op.depois)setTimeout(op.depois,50);return true}}
+     prox:'Confirmar',ok:async b=>{if(!b.querySelector('#fk2').checked)return 'Marque a confirmação.';await gravarFaturamento(lv,C);await dvTransfSetor(lv,C);if(VDC_DOACAO_DESPESA&&C.comp&&C.comp===vdcCli('doa')){await vdcDespesaDoacao(lv,C);aviso('Doação: lançada também a despesa de igual valor no fluxo de caixa (receita e despesa se anulam).')}gUlt('fat',{comp:C.comp,forma:C.forma});NAV.re();if(op&&op.depois)setTimeout(op.depois,50);return true}}
   ],C);C._re=()=>jF.render();
 }
+/* 24/12: faturamento ao Setor de Vendas marcado como Recebido — o pagamento sai da conta do Setor (transferência interna para a conta que recebeu) */
+async function dvTransfSetor(lv,C){const SC=setorCli(),sc=dvSetorCfg();if(!SC||C.comp!==SC||C.st!=='Recebido')return;
+  if(!sc.conta||!get('conta_bancaria',sc.conta))return aviso('Conta bancária do Setor de Vendas não configurada (Minha fazenda › 💲 Preço da fazenda e comissão): o pagamento do Setor à fazenda não foi lançado.',true);
+  if(String(sc.conta)===String(C.conta))return aviso('A conta escolhida no faturamento é a do próprio Setor de Vendas: o pagamento à fazenda não foi lançado.',true);
+  const dt=C.receb||C.data,v=vdR2(C.total),v0=get('lotevendidos',lv._id)||lv;
+  const sa=await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:'Pago',os_categoria:'Transferência entre contas',subcategoria:'Transferência entre contas',transferencia:true,transf_setor:true,valor:v,data_entrada:dt,data_cobranca:dt,data_pagamento:dt,parcela:1,
+    descricao:'Pagamento do Setor de Vendas à fazenda — '+lv.nome_lote+' ('+nf(C.kg,2)+' kg × '+rs(C.kg?C.total/C.kg:0)+') → '+((get('conta_bancaria',C.conta)||{}).nome_conta||'conta da fazenda'),fk_conta_bancaria:sc.conta,fk_parceiro:SC,fk_lote_vendido:[lv._id],fk_transferencia_par:(v0.fk_fluxo_caixa||[]).slice(-1)[0]||null});
+  await moverConta(sa,-1);v0.fk_fluxo_caixa=(v0.fk_fluxo_caixa||[]).concat([sa._id]);await salvar('lotevendidos',v0);aviso('Pagamento do Setor de Vendas à fazenda lançado: '+rs(v)+' (sai da conta do Setor).')}
+/* 24/12: doações da semana (Setor de Vendas) — o grupo absorve: despesa "Doações" na fazenda e receita "Doação — reembolso do grupo" na conta do Setor, de mesmo valor (kg × preço da fazenda). Lançado ao encerrar a semana; desfeito ao reabrir. */
+async function dvReembDoacoes(ini,criar){for(const f of all('fluxocaixa').filter(f=>!f.excluido&&f.reemb_doacao===ini)){if(['Pago','Recebido'].includes(f.os_status))await moverConta(f,f.os_tipo_fluxo==='Saída'?1:-1);await excluir('fluxocaixa',f._id)}
+  if(!criar||!dvRegime(ini))return;const sc=dvSetorCfg();if(!sc.conta||!get('conta_bancaria',sc.conta))return aviso('Conta bancária do Setor de Vendas não configurada: o reembolso das doações não foi lançado.',true);
+  const va=vdApurar('sem-'+ini,ini),kg=vdR3(va.C),pf=dvPF(ini).v,v=vdR2(kg*pf);if(!(v>0))return;
+  const cf=(all('conta_bancaria').filter(c=>!c.excluido&&String(c._id)!==String(sc.conta)).find(c=>c.padrao)||all('conta_bancaria').find(c=>!c.excluido&&String(c._id)!==String(sc.conta))||{})._id;if(!cf)return aviso('Não há conta da fazenda além da conta do Setor: o reembolso das doações não foi lançado.',true);
+  const fimS=somaDias(ini,6),dt=fimS>hoje()?hoje():fimS,base={valor:v,data_entrada:dt,data_cobranca:dt,data_pagamento:dt,parcela:1,reemb_doacao:ini,doacao:true,'quantidade/comprador':kg};
+  const sa=await salvar('fluxocaixa',Object.assign({},base,{os_tipo_fluxo:'Saída',os_status:'Pago',os_categoria:'Despesas variáveis diretas',subcategoria:'Doação',fk_parceiro:setorCli()||null,fk_conta_bancaria:cf,descricao:'Doações de peixe — '+vdDescSem(ini)+' ('+nf(kg,2)+' kg × '+rs(pf)+') — custo absorvido pelo grupo (reembolso ao Setor de Vendas)'}));await moverConta(sa,-1);
+  const en=await salvar('fluxocaixa',Object.assign({},base,{os_tipo_fluxo:'Entrada',os_status:'Recebido',os_categoria:'Receitas operacionais',subcategoria:'Doação',fk_conta_bancaria:sc.conta,fk_par_reemb:sa._id,descricao:'Doação — reembolso do grupo ao Setor de Vendas — '+vdDescSem(ini)+' ('+nf(kg,2)+' kg × '+rs(pf)+'), fora da comissão'}));await moverConta(en,1);
+  aviso('Doações da semana: '+nf(kg,2)+' kg = '+rs(v)+' — despesa na fazenda e reembolso ao Setor de Vendas lançados.')}
 async function gravarFaturamento(lv,C){
   const anx=C.nfArq?await salvarAnexo(C.nfArq,{ref_tipo:'lotevendidos',ref_id:lv._id,descricao:'Nota fiscal da venda'}):null;
   const fcs=[];let pai=null;const n=Math.max(1,C.parc||1);
@@ -5281,12 +5300,16 @@ async function dopBiometria(r){try{if(dopBioJa(r))return null;
 /* 20/12: ao aprovar, pergunta por tanque se atualiza a biometria do lote para a média da despesca; o Aprovar só libera depois da escolha */
 function dopJanelaAprovar(R,tit,gravaR,fim){const temB=i=>!!dopBioJa(R[i]);
   const dec=R.map((r,i)=>temB(i)?'sim':null);let P=R.map(r=>dopPrevia(r));
-  const j=janela(tit,'<div id="dopAp"></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{const pi=R.findIndex((x,i)=>!dec[i]&&P[i].bio);if(pi>=0){const q=j.el.querySelector('[data-dbq="'+pi+'"]');if(q){q.scrollIntoView({behavior:'smooth',block:'center'});q.style.boxShadow='0 0 0 4px #e0a40088';setTimeout(()=>{q.style.boxShadow=''},2500)}const nP=R.filter((x,i)=>!dec[i]&&P[i].bio).length;return info('Para aprovar, defina antes a biometria '+(nP>1?'dos '+nP+' tanques destacados':'do tanque <b>'+esc(P[pi].tanque)+'</b>')+': clique em <b>Atualizar</b> (lança a biometria média da despesca no lote) ou em <b>Não, manter</b> (mantém a biometria atual).','Defina a biometria do tanque')}R.forEach((x,i)=>{dopAprova(x,P[i]);gravaR(x)});f();fim()}}]});
+  const j=janela(tit,'<div id="dopAp"></div>',{peq:1,botoes:[{t:'Cancelar',fn:f=>f()},{t:'Aprovar',c:'ok',fn:f=>{const pi=R.findIndex((x,i)=>!dec[i]&&P[i].bio);if(pi>=0){const q=j.el.querySelector('[data-dbq="'+pi+'"]');if(q){q.scrollIntoView({behavior:'smooth',block:'center'});q.style.boxShadow='0 0 0 4px #e0a40088';setTimeout(()=>{q.style.boxShadow=''},2500)}const nP=R.filter((x,i)=>!dec[i]&&P[i].bio).length;return info('Para aprovar, defina antes a biometria '+(nP>1?'dos '+nP+' tanques destacados':'do tanque <b>'+esc(P[pi].tanque)+'</b>')+': clique em <b>Atualizar</b> (lança a biometria média da despesca no lote) ou em <b>Não, manter</b> (mantém a biometria atual).','Defina a biometria do tanque')}R.forEach((x,i)=>{dopAprova(x,P[i]);gravaR(x)});f();fim();setTimeout(()=>dopOferecerDespesca(R),150)}}]});
   const btA=[...j.raiz.querySelectorAll('.jr button')].find(b=>b.textContent.trim()==='Aprovar');
   const pinta=()=>{j.el.querySelector('#dopAp').innerHTML=dopPreviaHtml(P,{dec});const pend=R.some((x,i)=>!dec[i]&&P[i].bio);if(btA){btA.title=pend?'Antes de aprovar, defina a biometria de cada tanque no quadro amarelo':''}
     j.el.querySelectorAll('[data-dbu]').forEach(b=>b.onclick=async()=>{const i=+b.dataset.dbu;b.disabled=true;b.textContent='Atualizando…';const id=await dopBiometria(R[i]);if(id){gravaR(R[i]);dec[i]='sim';P[i]=dopPrevia(R[i]);aviso('Biometria do lote atualizada para '+nf(P[i].bio,1)+' g.')}else{b.disabled=false}pinta()});
     j.el.querySelectorAll('[data-dbm]').forEach(b=>b.onclick=()=>{dec[+b.dataset.dbm]='nao';pinta()});
     j.el.querySelectorAll('[data-dbr]').forEach(b=>b.onclick=()=>{dec[+b.dataset.dbr]=null;pinta()})};pinta()}
+/* 24/12: Setor de Vendas — depois de aprovar (e lançar a biometria), oferece gerar a despesca no Manejo com o comprador Setor de Vendas já preenchido */
+function dopOferecerDespesca(R){const L=R.filter(r=>r.lote&&dvRegime(vdSeg(r.data)));if(!L.length||!setorCli())return;
+  confirmar('Gerar agora a despesca no Manejo (comprador <b>Setor de Vendas</b>) para '+(L.length>1?'os '+L.length+' tanques aprovados':'o tanque aprovado')+'?<br><small>Peso da despesca operacional (bags − tara) × preço da fazenda. Também pode ser feito depois em Gestão de Vendas › Conciliação Venda × Manejo.</small>',()=>{
+    const fila=L.slice();const prox=()=>{const r=fila.shift();if(!r){NAV.re();return}const W=vdcSemana(vdSeg(r.data)),x=W.R.find(y=>y.r._id===r._id);if(!x||x.desp)return prox();if(!x.bio){aviso('Tanque '+dopNomeT(r)+': lance a biometria antes (Conciliação Venda × Manejo).',true);return prox()}vdcDespesca(W,x,prox)};prox()},{sim:'Gerar despesca',cls:'ok'})}
 function dopDecHtml(pv,d,i){if(!pv.bio)return '<div class="msg" style="margin-top:6px">Sem peixes contados nos bags: não há biometria média para atualizar.</div>';
   if(d==='sim')return '<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#e6f6ec;color:#1d7a43;font-weight:600">✓ Biometria média de '+nf(pv.bio,1)+' g lançada em Manejos › Biometria'+(Math.abs(pv.bioAt-pv.bio)>0.5?'<br><small style="font-weight:400">O lote já tem biometria em data posterior; a biometria atual do lote continua '+nf(pv.bioAt,0)+' g.</small>':' — biometria do lote atualizada')+'</div>';
   if(d==='nao')return '<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#f3f6f9;color:#556;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Biometria do lote mantida ('+nf(pv.bioAt,0)+' g)</span><button type="button" class="btn pq sec" data-dbr="'+i+'">alterar</button></div>';
@@ -6362,11 +6385,11 @@ const VDC={id:'',base:{}};
 const VDC_COMPAT_MP=false;
 /* 24/12: até desvincular o MP, a doação gera só a receita, como no MP (valores iguais para comparação). Na desvinculação voltar para true (padrão do site: receita + despesa de doação). */
 const VDC_DOACAO_DESPESA=false;
-const vdcCli=k=>{const n=(VDC_DEST.find(d=>d[0]===k)||[])[2]||'';const p=all('parceiros1').find(x=>!x.excluido&&String(x.nome||'').trim().toLowerCase()===n);return p?p._id:''};
-const vdcDestDe=c=>{for(const [k] of VDC_DEST)if(c&&c===vdcCli(k))return k;return 'out'};
-const vdcNomeDest=k=>(VDC_DEST.find(d=>d[0]===k)||[,'Outro comprador'])[1];
+const vdcCli=k=>{if(k==='set')return setorCli();const n=(VDC_DEST.find(d=>d[0]===k)||[])[2]||'';const p=all('parceiros1').find(x=>!x.excluido&&String(x.nome||'').trim().toLowerCase()===n);return p?p._id:''};
+const vdcDestDe=c=>{if(c&&c===setorCli())return 'set';for(const [k] of VDC_DEST)if(c&&c===vdcCli(k))return k;return 'out'};
+const vdcNomeDest=k=>k==='set'?'Setor de Vendas':(VDC_DEST.find(d=>d[0]===k)||[,'Outro comprador'])[1];
 const vdcVivo=(t,id)=>{const o=id&&get(t,id);return o&&!o.excluido?o:null};
-const VDC_ORD={doa:0,ban:1,out:2,mur:3};
+const VDC_ORD={doa:0,ban:1,out:2,set:2,mur:3};
 /* totais da semana por destino (kg que saiu do tanque e valor) */
 function vdcTotais(a){const T={mur:{kg:vdR3(a.N.bru),val:vdR2(a.N.fat)},ban:{kg:vdR3(a.Bd.bru),val:vdR2(a.Bd.fat)},doa:{kg:vdR3(a.C),val:0}};
   const vd=vdR2((a.N.vdoa||0)+(a.Bd.vdoa||0));T.doa.val=vd>0?vd:vdR2(a.C*(a.pm||0));return T}
@@ -6375,6 +6398,12 @@ function vdcSemana(ini){const S=vdAjqSemana(ini),a=S.a,T=vdcTotais(a);
   const R=a.dt.slice().sort((x,y)=>String(x.r.data).localeCompare(String(y.r.data))||String(dopNomeT(x.r)).localeCompare(String(dopNomeT(y.r)),'pt',{numeric:true})).map(x=>{const m=S.M[x.r._id]||{aj:x.li,kg:0};
     return {r:x.r,t:x,li:vdR3(x.li),ajq:m.kg,aj:vdR3(m.aj),pe:x.pe,est:x.est,med:x.med*1000,lote:get('lote',x.r.lote)}});
   const W={S,a,T,R,ini,encerrada:S.encerrada,pm:a.pm||0};
+  /* 24/12: Setor de Vendas — cada tanque vai inteiro ao Setor: peso da despesca operacional (bags − tara, sem desconto de quebra), peixes contados, valor = kg × preço da fazenda; não depende do fechamento da semana */
+  if(dvRegime(ini)){const pf=dvPF(ini).v,sc=setorCli();W.reg=true;W.pf=pf;W.setor=sc;W.livres=[];W.baseId='';
+    R.forEach(x=>{x.aj=x.li;const feito=x.r.conc_desp&&Array.isArray(x.r.conc_desp.rows)&&x.r.conc_desp.rows.some(w=>vdcVivo('lotevendidos',w.lv));
+      if(feito){x.rows=x.r.conc_desp.rows.map(w=>Object.assign({},w,{lvo:vdcVivo('lotevendidos',w.lv)})).filter(w=>w.lvo);x.feito=true}else x.rows=[{comp:sc,dest:'set',kg:x.li,un:x.est,val:vdR2(x.li*pf)}];
+      x.bio=dopBioJa(x.r);x.bioOrig=dopBioOrig(x.r,x.bio);x.desp=!!x.feito;x.apto=x.r.status==='apr'&&!!x.lote});
+    const k=vdR3(R.reduce((s2,x)=>s2+x.li,0));W.T=Object.assign({},T,{set:{kg:k,val:vdR2(k*pf)}});return W}
   /* padrão: só para os tanques ainda não lançados, com os totais que sobram depois dos lançados */
   const feitos=R.filter(x=>x.r.conc_desp&&Array.isArray(x.r.conc_desp.rows)&&x.r.conc_desp.rows.some(w=>vdcVivo('lotevendidos',w.lv)));
   const Tr={};VDC_DEST.forEach(([k])=>Tr[k]={kg:vdR3(T[k].kg-feitos.reduce((s,x)=>s+x.r.conc_desp.rows.filter(w=>w.dest===k&&vdcVivo('lotevendidos',w.lv)).reduce((a,w)=>a+(+w.kg||0),0),0))});
@@ -6406,19 +6435,19 @@ function telaVdConc(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML=
   const sm=SEMS.find(s=>s.id===VDC.id),W=vdcSemana(sm.ini),re=()=>NAV.re();
   const kg=v=>vdKg(v)+' kg',st=(ok,t)=>'<span class="vst" style="white-space:nowrap;background:'+(ok?'#e6f4ea;color:#1f6b3a':'#fff4e0;color:#8a5a00')+'">'+t+'</span>';
   const rowsAll=W.R.flatMap(x=>x.rows);
-  const DL=VDC_DEST.concat(rowsAll.some(w=>w.dest==='out')?[['out','Outros compradores','']]:[]);
+  const DL=W.reg?[['set','Setor de Vendas','']].concat(rowsAll.some(w=>w.dest==='out')?[['out','Outros compradores','']]:[]):VDC_DEST.concat(rowsAll.some(w=>w.dest==='out')?[['out','Outros compradores','']]:[]);
   const linhaDest=DL.map(([k,n])=>{const tk=W.T[k]||{kg:0,val:0},s=vdR3(rowsAll.filter(w=>w.dest===k).reduce((a,w)=>a+(+w.kg||0),0)),d=vdR3(s-tk.kg),cl=k==='out'?'':vdcCli(k);
     const lv=rowsAll.filter(w=>w.dest===k&&w.lvo),desp=vdR3(lv.reduce((a,w)=>a+(+w.lvo.biomassa||0),0)),fat=vdR2(lv.reduce((a,w)=>a+(+w.lvo.valor_venda||0),0));
     return '<tr><td><b>'+n+'</b><br><small>'+(k==='out'?'clientes fora da Área de Vendas':cl?esc(nomeP(cl)):'<span style="color:#b3261e">cliente não encontrado</span>')+'</small></td><td class="n">'+(k==='out'?'—':kg(tk.kg))+'</td><td class="n">'+(k==='out'?'—':rs(tk.val))+'</td><td class="n">'+kg(s)+'</td><td class="n" style="font-weight:700;color:'+(k==='out'?'#555':Math.abs(d)<0.0005?'#1f6b3a':'#b3261e')+'">'+(k==='out'?'—':Math.abs(d)<0.0005?'✔ 100%':'⚠ '+(d>0?'+':'')+vdKg(d)+' kg')+'</td><td class="n">'+kg(desp)+'</td><td class="n">'+rs(fat)+'</td></tr>'}).join('');
-  const tots=VDC_DEST.reduce((o,[k])=>(o.kg+=W.T[k].kg,o.val+=W.T[k].val,o),{kg:0,val:0});
+  const tots=W.reg?{kg:W.T.set.kg,val:W.T.set.val}:VDC_DEST.reduce((o,[k])=>(o.kg+=W.T[k].kg,o.val+=W.T[k].val,o),{kg:0,val:0});
   const ajTot=vdR3(W.R.reduce((s,x)=>s+x.aj,0));
   const cab='<div class="caixa" style="margin-bottom:10px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label><b>Semana</b> <select id="vcS">'+SEMS.map(s=>'<option value="'+s.id+'"'+(s.id===VDC.id?' selected':'')+'>'+esc(vdDescSem(s.ini))+((vdPor(vdCad(true).despescas,s.id)||{}).encerrada?' · encerrada':'')+'</option>').join('')+'</select></label>'+
-    (W.encerrada?st(1,'🔒 DESPESCA ENCERRADA'):st(0,'Semana aberta — encerre no Fechamento da Despesca para liberar'))+
+    (W.reg?st(1,'🏪 SETOR DE VENDAS — preço '+rs(W.pf)+'/kg')+(W.setor?'':' '+st(0,'cadastre o cliente “Setor de Vendas”')):W.encerrada?st(1,'🔒 DESPESCA ENCERRADA'):st(0,'Semana aberta — encerre no Fechamento da Despesca para liberar'))+
     (W.livres.length>1?'<label>Doações e Bandas saem do tanque <select id="vcB">'+W.livres.map(x=>'<option value="'+x.r._id+'"'+(x.r._id===W.baseId?' selected':'')+'>'+df(x.r.data)+' · '+esc(dopNomeT(x.r))+'</option>').join('')+'</select></label>':'')+'</div>'+
-    '<p class="msg" style="font-size:12.5px;margin:8px 0 0">Cada lançamento usa as mesmas telas dos Manejos e do Faturamento e entra no site como um lançamento direto. Por tanque: ① Biometria → ② Despesca (os compradores e os kg de cada um são definidos no lançamento) → ③ Faturamento. Padrão: Doações e Bandas no tanque escolhido acima; o restante dele e os demais tanques para o Murilo.</p></div>'+
+    '<p class="msg" style="font-size:12.5px;margin:8px 0 0">Cada lançamento usa as mesmas telas dos Manejos e do Faturamento e entra no site como um lançamento direto. Por tanque: ① Biometria → ② Despesca (os compradores e os kg de cada um são definidos no lançamento) → ③ Faturamento. '+(W.reg?'Setor de Vendas: cada tanque vai inteiro ao cliente Setor de Vendas, pelo peso da despesca operacional (bags − tara) × '+rs(W.pf)+'/kg. Doações, Bandas e vendas In Natura ficam no Setor.':'Padrão: Doações e Bandas no tanque escolhido acima; o restante dele e os demais tanques para o Murilo.')+'</p></div>'+
     '<div class="tw"><table class="t"><thead><tr><th>Destino / cliente</th><th class="n">Saída da semana</th><th class="n">Valor da semana</th><th class="n">Nos tanques</th><th class="n">Conferência</th><th class="n">Despescado</th><th class="n">Faturado</th></tr></thead><tbody>'+linhaDest+
-    '</tbody><tfoot><tr class="tot"><td><b>Total</b></td><td class="n"><b>'+kg(vdR3(tots.kg))+'</b></td><td class="n"><b>'+rs(tots.val)+'</b></td><td class="n"><b>'+kg(ajTot)+'</b></td><td class="n" colspan="3"><small>Peso líquido ajustado dos tanques = saída da semana (A − quebra)</small></td></tr></tfoot></table></div>';
-  const linhas=W.R.map((x,i)=>{const r=x.r,l=x.lote;const motivo=!l?'Sem lote vinculado':r.status!=='apr'?'Aguardando aprovação':!W.encerrada?'Aguardando fechamento da semana':'';
+    '</tbody><tfoot><tr class="tot"><td><b>Total</b></td><td class="n"><b>'+kg(vdR3(tots.kg))+'</b></td><td class="n"><b>'+rs(tots.val)+'</b></td><td class="n"><b>'+kg(ajTot)+'</b></td><td class="n" colspan="3"><small>'+(W.reg?'Peso da despesca operacional (bags − tara), sem desconto de quebra — a quebra fica com o Setor de Vendas':'Peso líquido ajustado dos tanques = saída da semana (A − quebra)')+'</small></td></tr></tfoot></table></div>';
+  const linhas=W.R.map((x,i)=>{const r=x.r,l=x.lote;const motivo=!l?'Sem lote vinculado':r.status!=='apr'?'Aguardando aprovação':(!W.encerrada&&!W.reg)?'Aguardando fechamento da semana':'';
     const bioC=x.bio?st(1,'✔ '+nf(+x.bio.biometria||0,2)+' g')+'<br><small style="color:#667">lançada em '+df(x.bio.data)+(x.bioOrig&&x.bioOrig!=='Conciliação'?' · '+esc(x.bioOrig):'')+'</small> <button class="btn pq sec" data-vb="x" data-i="'+i+'" title="Desfazer biometria"'+(x.desp?' disabled':'')+'>↺</button>':(x.apto?'<button class="btn pq ok" data-vb="l" data-i="'+i+'">⚖ Lançar biometria</button>':st(0,'⏳ '+(motivo||'Pendente')));
     const comp=x.rows.map(w=>'<small style="display:block;white-space:nowrap">'+(x.desp?'✔ ':'')+esc(nomeP(w.comp)||vdcNomeDest(w.dest))+': '+vdKg(w.kg)+' kg · '+nf(w.un)+' un · '+rs(w.val)+'</small>').join('')+(x.desp?'':'<small style="color:#889">(padrão — edite no lançamento)</small>');
     const desC=x.desp?'<button class="btn pq sec" data-vd="x" data-i="'+i+'" title="Desfazer despescas (e faturamentos)">↺ Desfazer</button>':(x.apto&&x.bio?'<button class="btn pq ok" data-vd="l" data-i="'+i+'">🎣 Lançar despesca</button>':st(0,'⏳ '+(motivo||(x.bio?'Pendente':'Lance a biometria antes'))));
@@ -6532,8 +6561,8 @@ function telaVdFech(el){cssVd();cssDop();if(!regrasPerfil().admin){el.innerHTML=
     (comp.length>1?'<div class="caixa"><h3 style="margin-top:0">Comparativo entre despescas</h3>'+tab(['Despesca','(A) Despescado','(B) Vendas','(C) Doações','Diferença','%','Valor','Leitura'],comp.map(({x,a:b})=>[esc(vdDescSem(x.ini).split('|')[1]||x.ini),vdKg(b.A),vdKg(b.B),vdKg(b.C),vdKg(b.dif),b.A||b.S?pc(b.pct):'—',rs(b.valor),esc(b.leitura[0].split(' — ')[0])]))+'</div>':'');
   const g=x=>el.querySelector(x),re=()=>telaVdFech(el);
   g('#vfeS').onchange=e=>{VDFE.id=e.target.value;re()};if(g('#vfeAQ'))g('#vfeAQ').onclick=()=>vdAjqEditor(sm.ini,re);
-  if(g('#vfeE'))g('#vfeE').onclick=()=>a.pend?aviso('Não é possível encerrar: '+a.pend+' despesca(s) operacional(is) desta semana ainda sem aprovação. Aprove-as em Gestão de Vendas › Aprovação de despescas.',true):confirmar('Encerrar a despesca <b>'+esc(vdDescSem(sm.ini))+'</b>?<br><small>Depois de encerrada, não aceita novos lançamentos nem alterações de vendas e doações (In Natura e Bandas); só reabrindo (administrador).</small>',()=>{const dd=vdDespDaData(sm.ini,true),c=vdCad(true),x=vdPor(c.despescas,dd.id);vdAjqFixar(sm.ini,true);Object.assign(x,{encerrada:true,encerradaEm:new Date().toISOString(),encerradaPor:usuario()||''});vdToque(x);vdSalvaCad(c);aviso('Despesca encerrada. Ajustes de quebra gravados como definitivos.');re()},{sim:'Encerrar'});
-  if(g('#vfeR'))g('#vfeR').onclick=()=>{if(!regrasPerfil().admin)return aviso('Só o administrador reabre a despesca.',true);if(vdcSemana(sm.ini).R.some(x=>x.desp))return aviso('Esta semana já tem despescas lançadas no Manejo pela Conciliação Venda x Manejo. Desfaça-as na Conciliação antes de reabrir.',true);confirmar('Reabrir a despesca <b>'+esc(vdDescSem(sm.ini))+'</b>?<br><small>Ela volta a aceitar lançamentos e alterações.</small>',()=>{const c=vdCad(true),x=vdPor(c.despescas,sm.id);if(!x)return;Object.assign(x,{encerrada:false,reabertaEm:new Date().toISOString(),reabertaPor:usuario()||''});vdToque(x);vdSalvaCad(c);vdAjqFixar(sm.ini,false);aviso('Despesca reaberta.');re()},{sim:'Reabrir',cls:'ok'})};
+  if(g('#vfeE'))g('#vfeE').onclick=()=>a.pend?aviso('Não é possível encerrar: '+a.pend+' despesca(s) operacional(is) desta semana ainda sem aprovação. Aprove-as em Gestão de Vendas › Aprovação de despescas.',true):confirmar('Encerrar a despesca <b>'+esc(vdDescSem(sm.ini))+'</b>?<br><small>Depois de encerrada, não aceita novos lançamentos nem alterações de vendas e doações (In Natura e Bandas); só reabrindo (administrador).</small>',()=>{const dd=vdDespDaData(sm.ini,true),c=vdCad(true),x=vdPor(c.despescas,dd.id);vdAjqFixar(sm.ini,true);Object.assign(x,{encerrada:true,encerradaEm:new Date().toISOString(),encerradaPor:usuario()||''});vdToque(x);vdSalvaCad(c);aviso('Despesca encerrada. Ajustes de quebra gravados como definitivos.');if(dvRegime(sm.ini))dvReembDoacoes(sm.ini,true).then(re).catch(e=>aviso('Reembolso das doações: '+e.message,true));re()},{sim:'Encerrar'});
+  if(g('#vfeR'))g('#vfeR').onclick=()=>{if(!regrasPerfil().admin)return aviso('Só o administrador reabre a despesca.',true);if(!dvRegime(sm.ini)&&vdcSemana(sm.ini).R.some(x=>x.desp))return aviso('Esta semana já tem despescas lançadas no Manejo pela Conciliação Venda x Manejo. Desfaça-as na Conciliação antes de reabrir.',true);confirmar('Reabrir a despesca <b>'+esc(vdDescSem(sm.ini))+'</b>?<br><small>Ela volta a aceitar lançamentos e alterações.</small>',()=>{const c=vdCad(true),x=vdPor(c.despescas,sm.id);if(!x)return;Object.assign(x,{encerrada:false,reabertaEm:new Date().toISOString(),reabertaPor:usuario()||''});vdToque(x);vdSalvaCad(c);vdAjqFixar(sm.ini,false);aviso('Despesca reaberta.');if(dvRegime(sm.ini))dvReembDoacoes(sm.ini,false).then(re).catch(()=>{});re()},{sim:'Reabrir',cls:'ok'})};
   const nomeArq='fechamento_'+sm.ini;
   const linhasConc=[['(A) Peso despescado',vdKg(a.A)+' kg'],['(B) Peso vendas (In Natura + Bandas bruto)',vdKg(a.B)+' kg'],['   Venda In Natura',vdKg(a.N.bru)+' kg'],['   Venda de Bandas (bruto)',vdKg(a.Bd.bru)+' kg'],['(C) Peso doações',vdKg(a.C)+' kg'],['   Doação In Natura',vdKg(a.N.doa)+' kg'],['   Doação de Bandas',vdKg(a.Bd.doa)+' kg'],['(B + C) Saída total',vdKg(a.S)+' kg'],['(=) Diferença (A − B − C)',vdKg(a.dif)+' kg · '+pc(a.pct)],['Valor equivalente',rs(a.valor)+' (preço médio '+(a.pm?rs(a.pm):'—')+'/kg)'],['Leitura',a.leitura[0]+(a.sentido?' — '+a.sentido:'')],['Situação',d.encerrada?'Encerrada':'Aberta']];
   g('#vfeP').onclick=()=>{try{const doc=novoPDF({orientation:'portrait',unit:'mm'});const M=12;try{doc.addImage(logoData(),'PNG',M,8,25,14)}catch(_){}doc.setFontSize(14);doc.text('Fechamento da Despesca',M+30,14);doc.setFontSize(9);doc.text(vdDescSem(sm.ini)+' · '+(d.encerrada?'ENCERRADA':'ABERTA')+' · Gerado em '+new Date().toLocaleString('pt-BR'),M+30,20);
@@ -6619,7 +6648,14 @@ function dvEditorCats(depois){if(!regrasPerfil().admin)return aviso('Somente o a
 async function dvSalvaCfg(c){c._id='cfg';await salvar('vd_dvcfg',c)}
 const dvVig=(L,k)=>(L||[]).filter(x=>x&&x.desde<=k).sort((a,b)=>String(b.desde).localeCompare(String(a.desde)))[0]||null;
 const dvPF=k=>{const v=dvVig(dvCfg().precoFaz,k);return v?{v:+v.v,desde:v.desde,padrao:false}:{v:DV_PF0,desde:null,padrao:true}};
-const dvCom=k=>{const v=dvVig(dvCfg().comissao,k);return v?{v:+v.v,desde:v.desde,falta:false}:{v:0,desde:null,falta:true}};
+const dvCom=k=>{const v=dvVig(dvCfg().comissao,k);return v?{v:+v.v,modo:v.modo==='pct'?'pct':'kg',desde:v.desde,falta:false}:{v:0,modo:'kg',desde:null,falta:true}};
+/* 24/12 (Dr. Phillipe): SETOR DE VENDAS — a fazenda vende ao Setor todo o peso da despesca operacional (bags − tara) pelo preço da fazenda;
+   o Setor compra, vende (In Natura, Bandas), doa e paga as despesas; a quebra fica com o Setor; a doação é reembolsada pelo grupo
+   (receita no Setor, fora da comissão; despesa de mesmo valor na fazenda); comissão do vendedor: R$/kg líquido In Natura ou % do resultado In Natura. */
+const dvSetorCfg=()=>Object.assign({ini:'',venc:10,conta:''},dvCfg().setor||{});
+const dvRegime=sem=>{const c=dvSetorCfg();return !!c.ini&&String(sem||'')>=c.ini};
+const setorCli=()=>{const p=all('parceiros1').find(x=>!x.excluido&&String(x.nome||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()==='setor de vendas');return p?p._id:''};
+const dvComLbl=a=>a.CO.falta?'(não informada)':a.CO.modo==='pct'?'('+nf(a.cm,2)+'% do resultado In Natura)':'('+rs(a.cm)+'/kg líquido In Natura)';
 const dvTp=r=>r.tp||'vd_desp';
 const dvAll=()=>DV_TPS.flatMap(t=>[...(DB.m[t]||new Map()).values()]).filter(r=>!r.excluido);
 const dvL=()=>dvAll().filter(r=>!r.lixo_em);
@@ -6648,18 +6684,23 @@ function dvApurar(sem){const fim=somaDias(sem,6),na=x=>x.data>=sem&&x.data<=fim;
   const VN=all('vd_vendas').filter(na),VB=all('vb_vendas').filter(na),DZ=all('vd_doacoes').concat(all('vb_doacoes')).filter(na);
   const kN=vdR3(VN.reduce((s,v)=>s+vdPeso(v),0)),fN=vdR2(VN.reduce((s,v)=>s+vdValor(v),0));
   const kBb=vdR3(VB.reduce((s,v)=>s+vdBruto(v),0)),kBl=vdR3(VB.reduce((s,v)=>s+vdPeso(v),0)),fB=vdR2(VB.reduce((s,v)=>s+vdValor(v),0));
-  const kD=vdR3(DZ.reduce((s,d)=>s+(+d.peso||0),0)),P=vdR3(kN+kBb+kD);
+  const RG=dvRegime(sem);let A=0,kDf=null;if(RG){try{const va=vdApurar('sem-'+sem,sem);A=+va.A||0;kDf=+va.C||0}catch(e){}}
+  const kD=kDf!=null?vdR3(kDf):vdR3(DZ.reduce((s,d)=>s+(+d.peso||0),0)),P=vdR3(kN+kBb+kD);
   const PF=dvPF(sem),pf=PF.v,CO=dvCom(sem),cm=CO.v;
   const L=dvSemana(sem),ap=L.filter(r=>r.status==='aprov'),pe=L.filter(r=>(r.status||'pend')==='pend');const D=dvSoma(ap),Dp=dvSoma(pe);
-  const sh=k=>P?k/P:0,apC=ap.filter(r=>dvSet(r)==='comum'),DC=dvSoma(apC),DdN=dvSoma(ap.filter(r=>dvSet(r)==='natura')),DdB=dvSoma(ap.filter(r=>dvSet(r)==='bandas'));
-  const cN=vdR2(DC*sh(kN)),cB=vdR2(DC*sh(kBb)),cD=vdR2(DC-cN-cB),dN=vdR2(cN+DdN),dB=vdR2(cB+DdB),dD=cD;
-  const pN=vdR2(kN*pf),pB=vdR2(kBb*pf),pD=vdR2(kD*pf),com=vdR2(kN*cm);
-  const N={kg:kN,fat:fN,prod:pN,marg:vdR2(fN-pN),desp:dN,dc:cN,dd:DdN,com,res:vdR2(fN-pN-dN-com),pct:sh(kN),pm:kN?fN/kN:0,n:VN.length};
+  /* Setor de Vendas: as despesas comuns são rateadas só entre In Natura e Bandas (a doação não pesa no resultado do Setor) */
+  const baseR=RG?vdR3(kN+kBb):P;const sh=k=>baseR?k/baseR:0,apC=ap.filter(r=>dvSet(r)==='comum'),DC=dvSoma(apC),DdN=dvSoma(ap.filter(r=>dvSet(r)==='natura')),DdB=dvSoma(ap.filter(r=>dvSet(r)==='bandas'));
+  const cN=vdR2(DC*sh(kN)),cB=RG?vdR2(DC-cN):vdR2(DC*sh(kBb)),cD=RG?0:vdR2(DC-cN-cB),dN=vdR2(cN+DdN),dB=vdR2(cB+DdB),dD=cD;
+  /* compra = peso da despesca operacional (bags − tara); quebra = compra − (In Natura + Bandas bruto + Doações), custo do Setor (In Natura) */
+  const KC=RG?vdR3(A||P):P,q=RG?vdR3(KC-P):0,Q=vdR2(q*pf);
+  const pN=vdR2(kN*pf),pB=vdR2(kBb*pf),pD=vdR2(kD*pf);const resPre=vdR2(fN-pN-Q-dN);const com=CO.modo==='pct'?vdR2(Math.max(0,resPre)*cm/100):vdR2(kN*cm);
+  const N={kg:kN,fat:fN,prod:pN,marg:vdR2(fN-pN),quebra:Q,desp:dN,dc:cN,dd:DdN,resPre,com,res:vdR2(resPre-com),pct:sh(kN),pm:kN?fN/kN:0,n:VN.length};
   const B={kg:kBb,kgL:kBl,fat:fB,prod:pB,marg:vdR2(fB-pB),desp:dB,dc:cB,dd:DdB,com:0,res:vdR2(fB-pB-dB),pct:sh(kBb),pm:kBl?fB/kBl:0,n:VB.length};
-  const Dz={kg:kD,prod:pD,desp:dD,dc:cD,dd:0,res:vdR2(-dD),pct:sh(kD),n:DZ.length};
+  const Dz={kg:kD,prod:pD,reemb:RG?pD:0,desp:dD,dc:cD,dd:0,res:RG?0:vdR2(-dD),pct:RG?0:sh(kD),n:DZ.length};
   const reemb={};ap.filter(r=>r.forma==='terceiro').forEach(r=>{const k=r.terceiro||'(sem nome)';reemb[k]=vdR2((reemb[k]||0)+(+r.valor||0))});
   return {sem,fim,P,pf,PF,cm,CO,N,B,Dz,D,Dp,DC,DdN,DdB,L,ap,pe,vendPg:dvSoma(ap.filter(r=>DV_VEND.includes(r.forma))),faz:dvSoma(ap.filter(r=>r.forma==='fazenda')),reemb,ckg:P?D/P:0,
-    prod:vdR2(pN+pB+pD),fat:vdR2(fN+fB),res:vdR2(N.res+B.res+Dz.res)}}
+    RG,A:KC,q,Q,compra:vdR2(KC*pf),prod:RG?vdR2(KC*pf):vdR2(pN+pB+pD),fat:vdR2(fN+fB),res:vdR2(N.res+B.res+Dz.res)}}
+try{window.__vdT={dvApurar,vdcSemana,setorCli,dvRegime,dvSalvaCfg,dvCfg,dvComMes,vdApurar,dvReembDoacoes:typeof dvReembDoacoes==='function'?dvReembDoacoes:null,dvTransfSetor:typeof dvTransfSetor==='function'?dvTransfSetor:null}}catch(e){}
 /* anexos: câmera, galeria ou arquivo (PDF/imagem); sem internet ficam guardados no próprio lançamento e sobem depois */
 async function dvSobeAnexos(){if(SIM||!DB.sb||navigator.onLine===false)return;for(const r of dvAll().filter(x=>(x.anexos_pend||[]).length)){const ids=(r.anexos||[]).slice();const rest=[];
   for(const a of r.anexos_pend){const id=await salvarAnexo(a,{ref:dvTp(r),ref_id:r.id});if(id)ids.push(id);else rest.push(a)}await salvar(dvTp(r),Object.assign({},r,{anexos:ids,anexos_pend:rest}))}}
@@ -6748,6 +6789,18 @@ auto('#dvTe',()=>!!g('#dvTe').value);
   setTimeout(()=>{const f=g('#dvC');if(f&&!('ontouchstart' in window)&&!ed)f.focus()},50)}
 /* tabela do resultado da semana por venda (tela, PDF e Excel usam as mesmas linhas) */
 function dvLinhasRes(a){const N=a.N,B=a.B,Z=a.Dz;const tot=(f)=>vdR2(f(N)+f(B)+f(Z));
+  if(a.RG)return [
+    ['Peso (kg)',vdKg(N.kg)+' líq.',vdKg(B.kg)+' bruto',vdKg(Z.kg),vdKg(a.A)+' comprados','kg'],
+    ['Participação nas despesas comuns',nf(N.pct*100,1)+'%',nf(B.pct*100,1)+'%','—','100%','txt'],
+    ['Faturamento das vendas',N.fat,B.fat,null,a.fat,'v'],
+    ['(+) Doação — reembolso do grupo (fora da comissão)',null,null,Z.reemb,Z.reemb,'v'],
+    ['(−) Compra da fazenda ('+rs(a.pf)+'/kg)',-N.prod,-B.prod,-Z.prod,-vdR2(N.prod+B.prod+Z.prod),'v'],
+    ['(−) Quebra ('+vdKg(a.q)+' kg × '+rs(a.pf)+')',-N.quebra,null,null,-N.quebra,'v'],
+    ['(−) Despesas comuns rateadas pelo peso (In Natura e Bandas)',-N.dc,-B.dc,null,-(a.DC||0),'v'],
+    ['(−) Despesas diretas do setor',-N.dd,-B.dd,null,-vdR2((a.DdN||0)+(a.DdB||0)),'v'],
+    ['(=) Resultado antes da comissão',N.resPre,B.res,0,vdR2(N.resPre+B.res),'v'],
+    ['(−) Comissão do vendedor '+dvComLbl(a),-N.com,null,null,-N.com,'v'],
+    ['(=) Resultado do Setor de Vendas',N.res,B.res,0,vdR2(N.res+B.res),'res']];
   return [
     ['Peso da base (kg)',vdKg(N.kg)+' líq.',vdKg(B.kg)+' bruto',vdKg(Z.kg)+' líq.',vdKg(a.P),'kg'],
     ['Participação no peso',nf(N.pct*100,1)+'%',nf(B.pct*100,1)+'%',nf(Z.pct*100,1)+'%','100%','txt'],
@@ -6757,7 +6810,7 @@ function dvLinhasRes(a){const N=a.N,B=a.B,Z=a.Dz;const tot=(f)=>vdR2(f(N)+f(B)+f
     ['(+) Doação lançada como despesa na produção',null,null,Z.prod,Z.prod,'v'],
     ['(−) Despesas comuns rateadas pelo peso',-N.dc,-B.dc,-Z.dc,-(a.DC||0),'v'],
     ['(−) Despesas diretas do setor',-N.dd,-B.dd,null,-vdR2((a.DdN||0)+(a.DdB||0)),'v'],
-    ['(−) Comissão do vendedor'+(a.CO.falta?' (R$/kg não informado)':' ('+rs(a.cm)+'/kg, estimada)'),-N.com,null,null,-N.com,'v'],
+    ['(−) Comissão do vendedor '+dvComLbl(a),-N.com,null,null,-N.com,'v'],
     ['(=) Resultado da venda direta',N.res,B.res,Z.res,tot(x=>x.res),'res']]}
 function dvTabRes(a){const c=v=>v==null?'—':rs(v);return '<div class="tw"><table class="t dv-rt"><thead><tr><th></th><th class="n">In Natura (vendedor)</th><th class="n">Bandas (grupo FJK)</th><th class="n">Doações</th><th class="n">Total</th></tr></thead><tbody>'+
   dvLinhasRes(a).map(l=>'<tr'+(l[5]==='res'?' class="res"':'')+'><td>'+esc(l[0])+'</td>'+[1,2,3,4].map(i=>{const v=l[i];if(l[5]==='kg'||l[5]==='txt')return '<td class="n">'+esc(v)+'</td>';return '<td class="n'+(l[5]==='res'&&v!=null?(v<0?' neg':' pos'):'')+'">'+c(v)+'</td>'}).join('')+'</tr>').join('')+'</tbody></table></div>'}
@@ -6765,12 +6818,12 @@ function dvTabRes(a){const c=v=>v==null?'—':rs(v);return '<div class="tw"><tab
 function dvQuadro(a){const k=(t,v,s,c)=>'<div class="dop-k '+(c||'')+'"><small>'+t+'</small><b>'+v+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>';
   const avisos=[a.PF.padrao?'Preço da fazenda ainda não configurado — usando o padrão de '+rs(DV_PF0)+'/kg. Confirme em Minha fazenda › 💲 Preço da fazenda e comissão.':'',a.CO.falta?'Comissão do vendedor (R$/kg) não informada — informe em Minha fazenda › 💲 Preço da fazenda e comissão.':''].filter(Boolean);
   const pe=a.L.filter(r=>r.status!=='aprov'&&r.status!=='recus'),Dt=vdR2(a.D+dvSoma(pe));
-  return '<div class="dv-ap">'+k('Peso da semana (base)',vdKg(a.P)+' kg','In Natura '+vdKg(a.N.kg)+' líq. · Bandas '+vdKg(a.B.kg)+' bruto · Doações '+vdKg(a.Dz.kg)+' líq.')+
-    k('Produção (parte da fazenda)',rs(a.prod),vdKg(a.P)+' kg × '+rs(a.pf)+'/kg')+k('Faturamento das vendas',rs(a.fat),'In Natura '+rs(a.N.fat)+' (pm '+rs(a.N.pm)+') · Bandas '+rs(a.B.fat))+
-    k('Despesas aprovadas',rs(a.D),'custo '+rs(a.ckg)+'/kg'+(a.Dp?' · <span class="tag t-am">'+rs(a.Dp)+' a aprovar</span>':''))+k('Resultado da venda direta',rs(a.res),'In Natura '+rs(a.N.res)+' · Bandas '+rs(a.B.res)+(a.Dz.desp?' · doações '+rs(a.Dz.res):''),'e'+(a.res<0?' neg':''))+'</div>'+
+  return '<div class="dv-ap">'+(a.RG?k('Compra da fazenda (despesca operacional)',vdKg(a.A)+' kg',rs(a.compra)+' · quebra '+vdKg(a.q)+' kg ('+(a.A?nf(a.q/a.A*100,2):'0')+'%)')+k('Doações (reembolso do grupo)',rs(a.Dz.reemb),vdKg(a.Dz.kg)+' kg × '+rs(a.pf)+'/kg'):k('Peso da semana (base)',vdKg(a.P)+' kg','In Natura '+vdKg(a.N.kg)+' líq. · Bandas '+vdKg(a.B.kg)+' bruto · Doações '+vdKg(a.Dz.kg)+' líq.')+
+    k('Produção (parte da fazenda)',rs(a.prod),vdKg(a.P)+' kg × '+rs(a.pf)+'/kg'))+k('Faturamento das vendas',rs(a.fat),'In Natura '+rs(a.N.fat)+' (pm '+rs(a.N.pm)+') · Bandas '+rs(a.B.fat))+
+    k('Despesas aprovadas',rs(a.D),'custo '+rs(a.ckg)+'/kg'+(a.Dp?' · <span class="tag t-am">'+rs(a.Dp)+' a aprovar</span>':''))+k(a.RG?'Resultado do Setor de Vendas':'Resultado da venda direta',rs(a.res),'In Natura '+rs(a.N.res)+' · Bandas '+rs(a.B.res)+(a.Dz.desp?' · doações '+rs(a.Dz.res):''),'e'+(a.res<0?' neg':''))+'</div>'+
     avisos.map(t=>'<div class="dop-nota">⚠ '+esc(t)+'</div>').join('')+
     '<div class="caixa"><b style="color:#0b3a5a">Resultado da semana por venda</b> <small style="color:#667">— despesas aprovadas divididas pelo peso (In Natura líquido, Bandas bruto, Doações líquido)'+(a.Dp?'; com as '+rs(a.Dp)+' ainda a aprovar, as despesas somariam '+rs(Dt):'')+'</small>'+dvTabRes(a)+
-    '<div class="dv-ac" style="margin-top:6px">Na produção (site): '+vdKg(a.P)+' kg · '+rs(a.prod)+' (In Natura '+rs(a.N.prod)+' · Bandas '+rs(a.B.prod)+' · Doações '+rs(a.Dz.prod)+' como receita e a mesma quantia como despesa, que se anulam no caixa).<br>'+
+    '<div class="dv-ac" style="margin-top:6px">'+(a.RG?'Setor de Vendas: compra '+vdKg(a.A)+' kg × '+rs(a.pf)+' = '+rs(a.compra)+' (vendido In Natura '+rs(a.N.prod)+' · Bandas '+rs(a.B.prod)+' · doado '+rs(a.Dz.prod)+' · quebra '+rs(a.Q)+'). A doação volta ao Setor como reembolso do grupo e não entra na comissão.<br>':'Na produção (site): '+vdKg(a.P)+' kg · '+rs(a.prod)+' (In Natura '+rs(a.N.prod)+' · Bandas '+rs(a.B.prod)+' · Doações '+rs(a.Dz.prod)+' como receita e a mesma quantia como despesa, que se anulam no caixa).<br>')+
     'Despesas aprovadas por forma de pagamento: em espécie pelo vendedor <b>'+rs(dvSoma(a.ap.filter(r=>dvOrigD(r.forma)==='esp'&&DV_VEND.includes(r.forma))))+'</b> · PIX da '+DV_CONTA+' <b>'+rs(dvSoma(a.ap.filter(r=>dvOrigD(r.forma)==='cta'&&DV_VEND.includes(r.forma))))+'</b> (as duas abatidas no 🤝 Acerto com o vendedor) · fazenda pagou direto <b>'+rs(a.faz)+'</b>'+(Object.keys(a.reemb).length?' · reembolsar: '+Object.entries(a.reemb).map(([n,v])=>esc(n)+' '+rs(v)).join(' · '):'')+'</div></div>'}
 /* Despesas de Vendas (tela do responsável): lançar, listar, editar/excluir e encaminhar a semana para aprovação */
 const DVS={sem:null};
@@ -6810,20 +6863,29 @@ function dvLixeira(){const adm=!!regrasPerfil().admin;const j=janela('🗑 Lixei
 /* Minha fazenda › 💲 Preço da fazenda e comissão (com histórico de vigência: cada valor vale a partir da semana escolhida) */
 function dvEditaPrecos(){const c=dvCfg();const h=vdSeg(hoje());const PF=dvPF(h),CO=dvCom(h);const SEMS=dvSems().slice().reverse().concat([somaDias(h,7)]).filter((x,i,a)=>a.indexOf(x)===i);
   const op=sel=>SEMS.map(s=>'<option value="'+s+'"'+(s===sel?' selected':'')+'>'+esc(vdDescSem(s))+'</option>').join('');
-  const hist=(L,t)=>(L||[]).length?'<table class="t" style="margin-top:4px"><thead><tr><th>A partir de</th><th class="n">'+t+'</th><th>Alterado por</th></tr></thead><tbody>'+(L||[]).slice().sort((a,b)=>String(b.desde).localeCompare(String(a.desde))).map(x=>'<tr><td>'+esc(vdDescSem(x.desde))+'</td><td class="n">'+rs(x.v)+'</td><td>'+esc(x.por||'')+(x.em?' · '+df(x.em):'')+'</td></tr>').join('')+'</tbody></table>':'<small style="color:#667">Sem histórico ainda.</small>';
+  const hist=(L,t)=>(L||[]).length?'<table class="t" style="margin-top:4px"><thead><tr><th>A partir de</th><th class="n">'+t+'</th><th>Alterado por</th></tr></thead><tbody>'+(L||[]).slice().sort((a,b)=>String(b.desde).localeCompare(String(a.desde))).map(x=>'<tr><td>'+esc(vdDescSem(x.desde))+'</td><td class="n">'+(x.modo==='pct'?nf(x.v,2)+'%':rs(x.v))+'</td><td>'+esc(x.por||'')+(x.em?' · '+df(x.em):'')+'</td></tr>').join('')+'</tbody></table>':'<small style="color:#667">Sem histórico ainda.</small>';
   const j=janela('💲 Preço da fazenda e comissão do vendedor','<div class="form">'+
     '<div class="f s6"><label>Preço de venda da fazenda (R$/kg)</label><input id="pfV" inputmode="decimal" value="'+String(PF.v).replace('.',',')+'"><small style="color:#667">Único para In Natura, Bandas (peso bruto) e Doações.'+(PF.padrao?' Hoje: padrão '+rs(DV_PF0)+' (não gravado).':'')+'</small></div>'+
     '<div class="f s6"><label>Vale a partir da semana</label><select id="pfD">'+op(PF.desde||DV_INI)+'</select></div>'+
-    '<div class="f s6"><label>Comissão do vendedor (R$/kg)</label><input id="cmV" inputmode="decimal" placeholder="informe" value="'+(CO.falta?'':String(CO.v).replace('.',','))+'"><small style="color:#667">Sobre o peso líquido das vendas In Natura; Bandas não têm comissão.</small></div>'+
-    '<div class="f s6"><label>Vale a partir da semana</label><select id="cmD">'+op(CO.desde||DV_INI)+'</select></div></div>'+
-    '<div class="ac-g" style="margin-top:6px"><div><b style="color:#0b3a5a">Histórico — preço da fazenda</b>'+hist(c.precoFaz,'R$/kg')+'</div><div><b style="color:#0b3a5a">Histórico — comissão</b>'+hist(c.comissao,'R$/kg')+'</div></div>'+
+    '<div class="f s6"><label>Base da comissão do vendedor</label><select id="cmM"><option value="kg"'+(CO.modo!=='pct'?' selected':'')+'>Valor fixo por kg líquido vendido In Natura (R$/kg)</option><option value="pct"'+(CO.modo==='pct'?' selected':'')+'>Percentual sobre o resultado líquido In Natura (%)</option></select></div>'+
+    '<div class="f s3"><label id="cmL">'+(CO.modo==='pct'?'Comissão (%)':'Comissão (R$/kg)')+'</label><input id="cmV" inputmode="decimal" placeholder="informe" value="'+(CO.falta?'':String(CO.v).replace('.',','))+'"></div>'+
+    '<div class="f s3"><label>Vale a partir da semana</label><select id="cmD">'+op(CO.desde||DV_INI)+'</select></div>'+
+    '<div class="f s12"><small style="color:#667">Só sobre a Venda In Natura (Bandas e doações não entram). Resultado In Natura = vendas − peixe vendido ao preço da fazenda − quebra − despesas.</small></div>'+
+    '<div class="f s12" style="border-top:1px solid #e3eaf0;margin-top:4px;padding-top:6px"><b style="color:#0b3a5a">Setor de Vendas</b></div>'+
+    '<div class="f s4"><label>Começa na semana</label><select id="stI"><option value="">— desligado —</option>'+op(dvSetorCfg().ini||'')+'</select></div>'+
+    '<div class="f s4"><label>Vencimento padrão da fatura (dias)</label><input id="stV" inputmode="numeric" value="'+(+dvSetorCfg().venc||10)+'"></div>'+
+    '<div class="f s4"><label>Conta bancária do Setor</label>'+selHtml('stC',all('conta_bancaria').filter(c=>!c.excluido).map(c=>({v:c._id,t:c.nome_conta})),dvSetorCfg().conta,'Selecionar')+'</div>'+
+    '<div class="f s12"><small style="color:#667">Cliente/comprador: <b>'+(setorCli()?esc(nomeP(setorCli())):'<span style="color:#a0262e">cadastre um cliente chamado “Setor de Vendas”</span>')+'</b>. A despesca da fazenda vai ao Setor pelo peso da despesca operacional (bags − tara) × preço da fazenda; ao faturar como Recebido, sai da conta do Setor o pagamento à fazenda; ao encerrar a semana, o grupo reembolsa as doações ao Setor.</small></div></div>'+
+    '<div class="ac-g" style="margin-top:6px"><div><b style="color:#0b3a5a">Histórico — preço da fazenda</b>'+hist(c.precoFaz,'R$/kg')+'</div><div><b style="color:#0b3a5a">Histórico — comissão</b>'+hist(c.comissao,'R$/kg ou %')+'</div></div>'+
     '<p class="msg" style="font-size:12px">Gravar com a mesma semana substitui o valor daquela vigência; uma semana nova passa a valer dali em diante, sem mudar as semanas anteriores. A comissão do mês ainda pode ser ajustada na aprovação (Gestão de Vendas › 💰 Aprovação de comissão).</p>',
     {larga:1,botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',c:'ok',fn:async f=>{const pv=num(j.el.querySelector('#pfV').value),cv=j.el.querySelector('#cmV').value.trim()===''?null:num(j.el.querySelector('#cmV').value);
       if(!(pv>0))return aviso('Informe o preço da fazenda.',true);if(cv!=null&&!(cv>=0))return aviso('Comissão inválida.',true);
-      const n=dvCfg(),ag=new Date().toISOString(),por=usuario()||'';const put=(L,desde,v)=>{L=(L||[]).filter(x=>x.desde!==desde);L.push({desde,v:Math.round(v*100)/100,por,em:ag});return L};
+      const n=dvCfg(),ag=new Date().toISOString(),por=usuario()||'';const cmo=j.el.querySelector('#cmM').value==='pct'?'pct':'kg';const put=(L,desde,v,modo)=>{L=(L||[]).filter(x=>x.desde!==desde);const o={desde,v:Math.round(v*100)/100,por,em:ag};if(modo)o.modo=modo;L.push(o);return L};
+      n.setor=Object.assign({},n.setor||{},{ini:j.el.querySelector('#stI').value||'',venc:Math.max(0,Math.round(num(j.el.querySelector('#stV').value)))||10,conta:j.el.querySelector('#stC').value||''});
       const d1=j.el.querySelector('#pfD').value,d2=j.el.querySelector('#cmD').value;const a1=dvVig(n.precoFaz,d1);if(!a1||a1.desde!==d1||+a1.v!==pv)n.precoFaz=put(n.precoFaz,d1,pv);
-      if(cv!=null){const a2=dvVig(n.comissao,d2);if(!a2||a2.desde!==d2||+a2.v!==cv)n.comissao=put(n.comissao,d2,cv)}
-      await dvSalvaCfg(n);f();aviso('Preço da fazenda '+rs(pv)+'/kg'+(cv!=null?' e comissão '+rs(cv)+'/kg':'')+' gravados.');NAV.re()}}]})}
+      if(cv!=null){const a2=dvVig(n.comissao,d2);if(!a2||a2.desde!==d2||+a2.v!==cv||(a2.modo||'kg')!==cmo)n.comissao=put(n.comissao,d2,cv,cmo)}
+      await dvSalvaCfg(n);f();aviso('Preço da fazenda '+rs(pv)+'/kg'+(cv!=null?' e comissão '+(cmo==='pct'?nf(cv,2)+'% do resultado In Natura':rs(cv)+'/kg'):'')+' gravados.');NAV.re()}}]});
+  j.el.querySelector('#cmM').onchange=e=>{j.el.querySelector('#cmL').textContent=e.target.value==='pct'?'Comissão (%)':'Comissão (R$/kg)'}}
 function dvLinhasRel(sem){const a=dvApurar(sem);const L=a.L.slice().sort((x,y)=>String(x.categoria).localeCompare(String(y.categoria),'pt')||String(x.data).localeCompare(String(y.data)));return {a,L}}
 async function dvPdf(sem,comRes){try{const {a,L}=dvLinhasRel(sem);const sv=semValores();const doc=novoPDF({orientation:'portrait',unit:'mm',format:'a4'});const W=210,T=PDF_TEMA;
   doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...T.azul);doc.text(comRes?'Despesas de Vendas — resultado da semana':'Despesas de Vendas',W/2,13,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...T.cinza);doc.text(vdDescSem(sem),W/2,18,{align:'center'});doc.text(CFG.FAZENDA+' · gerado em '+agoraTxt(),W-10,8,{align:'right'});let y=24;
@@ -6882,10 +6944,13 @@ function telaDvAprov(el){cssVd();cssDop();cssDv();const adm=!!regrasPerfil().adm
 function dvComMes(m){const V=all('vd_vendas').filter(v=>String(v.data).slice(0,7)===m);const kg=vdR3(V.reduce((s,v)=>s+vdPeso(v),0));const fimM=dvFimMes(m);const CO=dvCom(fimM);
   const r0=get('vd_comissao','com-'+m);const r=r0&&!r0.excluido?r0:null;const ok=!!(r&&r.status==='aprov');
   const sem={};V.forEach(v=>{const s=vdSeg(v.data);sem[s]=vdR3((sem[s]||0)+vdPeso(v))});
-  return {m,kg,nV:V.length,preco:CO.v,falta:CO.falta,valor:vdR2(kg*CO.v),r,aprov:ok,peso:ok?+r.peso:kg,precoF:ok?+r.preco:CO.v,valorF:ok?+r.valor:vdR2(kg*CO.v),fechado:fimM<hoje(),fimM,sem}}
+  if(CO.modo==='pct'){/* 24/12: % sobre o resultado In Natura de cada semana (semana conta no mês em que começa) */const W=dvSems().filter(x=>x.slice(0,7)===m).sort().map(x=>({s:x,a:dvApurar(x)}));const val=vdR2(W.reduce((t,x)=>t+x.a.N.com,0)),base=vdR2(W.reduce((t,x)=>t+Math.max(0,x.a.N.resPre),0));
+    return {m,kg,nV:V.length,modo:'pct',preco:CO.v,falta:CO.falta,base,W,valor:val,r,aprov:ok,peso:ok?+r.peso:kg,precoF:ok?+r.preco:CO.v,valorF:ok?+r.valor:val,fechado:fimM<hoje(),fimM,sem}}
+  return {m,kg,nV:V.length,modo:'kg',preco:CO.v,falta:CO.falta,valor:vdR2(kg*CO.v),r,aprov:ok,peso:ok?+r.peso:kg,precoF:ok?+r.preco:CO.v,valorF:ok?+r.valor:vdR2(kg*CO.v),fechado:fimM<hoje(),fimM,sem}}
 const DVC={m:null};
 function telaDvComissao(el){cssVd();cssDop();cssDv();const adm=!!regrasPerfil().admin;const M=dvMeses();if(!DVC.m||!M.includes(DVC.m))DVC.m=M.find(m=>dvFimMes(m)<hoje())||M[0];const c=dvComMes(DVC.m);
   const st=c.aprov?['Aprovada','t-ok']:c.fechado?['Aguardando aprovação','t-am']:['Mês em andamento (parcial)','t-cz'];
+  if(c.modo==='pct')return telaDvComissaoPct(el,c,M,st,adm);
   el.innerHTML='<div class="dv-sem"><label style="margin:0">Mês</label><select id="cmM">'+M.map(m=>{const x=dvComMes(m);return '<option value="'+m+'"'+(m===DVC.m?' selected':'')+'>'+dvNomeMes(m)+' — '+(x.aprov?'aprovada '+rs(x.valorF):x.fechado?'aguardando':'em andamento')+'</option>'}).join('')+'</select></div>'+
     '<div class="caixa"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#0b3a5a">Comissão do vendedor — '+dvNomeMes(c.m)+'</b>'+tg(st[0],{[st[0]]:st[1]})+'</div>'+
     '<div class="dv-ap" style="margin-top:8px"><div class="dop-k"><small>Peso das vendas In Natura no mês (calculado)</small><b>'+vdKg(c.kg)+' kg</b><small>'+c.nV+' venda(s)</small></div><div class="dop-k"><small>Comissão vigente</small><b>'+(c.falta?'—':rs(c.preco)+'/kg')+'</b><small>'+(c.falta?'informe em Minha fazenda':'Minha fazenda › 💲')+'</small></div><div class="dop-k e"><small>Comissão do mês</small><b>'+rs(c.valorF)+'</b><small>'+vdKg(c.peso)+' kg × '+rs(c.precoF)+'/kg</small></div></div>'+
@@ -6900,6 +6965,20 @@ function telaDvComissao(el){cssVd();cssDop();cssDv();const adm=!!regrasPerfil().
     confirmar((c.fechado?'':'⚠ O mês ainda não terminou.<br>')+'Aprovar a comissão de <b>'+dvNomeMes(c.m)+'</b>: '+vdKg(p)+' kg × '+rs(r)+'/kg = <b>'+rs(p*r)+'</b>?',async()=>{await salvar('vd_comissao',Object.assign({},c.r||{},{_id:'com-'+c.m,id:'com-'+c.m,mes:c.m,peso_calc:c.kg,peso:vdR3(p),preco:Math.round(r*100)/100,valor:vdR2(p*r),status:'aprov',aprovado_por:usuario()||'',aprovado_em:new Date().toISOString(),obs:q('#cmO').value.trim()}));aviso('Comissão aprovada.');NAV.re()},{sim:'Aprovar',cls:'ok'})};
   if(q('#cmRe'))q('#cmRe').onclick=()=>confirmar('Reabrir a comissão de '+dvNomeMes(c.m)+'? Ela volta a ser calculada pelo peso das vendas.',async()=>{await salvar('vd_comissao',Object.assign({},c.r,{status:'aberta',reaberto_por:usuario()||'',reaberto_em:new Date().toISOString()}));aviso('Comissão reaberta.');NAV.re()})}
 
+/* 24/12: comissão por percentual do resultado In Natura (Setor de Vendas) — o administrador confere e aprova o valor do mês */
+function telaDvComissaoPct(el,c,M,st,adm){
+  el.innerHTML='<div class="dv-sem"><label style="margin:0">Mês</label><select id="cmM">'+M.map(m=>{const x=dvComMes(m);return '<option value="'+m+'"'+(m===DVC.m?' selected':'')+'>'+dvNomeMes(m)+' — '+(x.aprov?'aprovada '+rs(x.valorF):x.fechado?'aguardando':'em andamento')+'</option>'}).join('')+'</select></div>'+
+    '<div class="caixa"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="color:#0b3a5a">Comissão do vendedor — '+dvNomeMes(c.m)+'</b>'+tg(st[0],{[st[0]]:st[1]})+'</div>'+
+    '<div class="dv-ap" style="margin-top:8px"><div class="dop-k"><small>Resultado In Natura do mês (antes da comissão)</small><b>'+rs(c.base)+'</b><small>'+c.W.length+' semana(s) · '+vdKg(c.kg)+' kg vendidos</small></div><div class="dop-k"><small>Comissão vigente</small><b>'+(c.falta?'—':nf(c.preco,2)+'%')+'</b><small>do resultado In Natura</small></div><div class="dop-k e"><small>Comissão do mês</small><b>'+rs(c.valorF)+'</b><small>'+(c.aprov?'aprovada':'calculada')+'</small></div></div>'+
+    (c.aprov?'<div class="dv-ac">Aprovada por <b>'+esc(c.r.aprovado_por||'')+'</b> em '+df(c.r.aprovado_em)+(Math.abs(c.valorF-c.valor)>=0.005?' · valor ajustado de '+rs(c.valor)+' para '+rs(c.valorF):'')+(c.r.obs?'<br>Obs.: '+esc(c.r.obs):'')+'</div>':
+      adm?'<div class="form" style="margin-top:6px"><div class="f s4"><label>Valor final (R$)</label><input id="cmV" inputmode="decimal" value="'+String(c.valor).replace('.',',')+'"></div><div class="f s8"><label>Observação</label><input id="cmO"></div></div>':'<div class="dop-nota">Consulta — aprovar é só do administrador.</div>')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px">'+(adm&&c.aprov?'<button class="btn sec" id="cmRe">↺ Reabrir</button>':'')+(adm&&!c.aprov?'<button class="btn ok" id="cmOk">✔ Aprovar comissão de '+dvNomeMes(c.m)+'</button>':'')+'</div></div>'+
+    '<div class="caixa"><b style="color:#0b3a5a">Por semana</b><div class="tw"><table class="t"><thead><tr><th>Semana</th><th class="n">Vendas In Natura</th><th class="n">Resultado In Natura (antes da comissão)</th><th class="n">Comissão</th></tr></thead><tbody>'+c.W.map(x=>'<tr><td>'+esc(vdDescSem(x.s))+'</td><td class="n">'+rs(x.a.N.fat)+'</td><td class="n">'+rs(x.a.N.resPre)+'</td><td class="n">'+rs(x.a.N.com)+'</td></tr>').join('')+'<tr class="tot"><td>Total</td><td class="n">'+rs(vdR2(c.W.reduce((t,x)=>t+x.a.N.fat,0)))+'</td><td class="n">'+rs(vdR2(c.W.reduce((t,x)=>t+x.a.N.resPre,0)))+'</td><td class="n">'+rs(c.valor)+'</td></tr></tbody></table></div>'+
+    '<small style="color:#667">Resultado In Natura = vendas In Natura − peixe vendido ao preço da fazenda − quebra − despesas. Semana com resultado negativo não gera comissão. A comissão é despesa do Setor de Vendas.</small></div>';
+  const q=s=>el.querySelector(s);q('#cmM').onchange=e=>{DVC.m=e.target.value;NAV.re()};
+  if(q('#cmOk'))q('#cmOk').onclick=()=>{const v=num(q('#cmV').value);if(!(v>=0))return aviso('Informe o valor da comissão.',true);
+    confirmar((c.fechado?'':'⚠ O mês ainda não terminou.<br>')+'Aprovar a comissão de <b>'+dvNomeMes(c.m)+'</b>: <b>'+rs(v)+'</b> ('+nf(c.preco,2)+'% do resultado In Natura)?',async()=>{await salvar('vd_comissao',Object.assign({},c.r||{},{_id:'com-'+c.m,id:'com-'+c.m,mes:c.m,modo:'pct',peso_calc:c.kg,peso:c.kg,base:c.base,preco:c.preco,valor:vdR2(v),status:'aprov',aprovado_por:usuario()||'',aprovado_em:new Date().toISOString(),obs:q('#cmO').value.trim()}));aviso('Comissão aprovada.');NAV.re()},{sim:'Aprovar',cls:'ok'})};
+  if(q('#cmRe'))q('#cmRe').onclick=()=>confirmar('Reabrir a comissão de '+dvNomeMes(c.m)+'? Ela volta a ser calculada.',async()=>{await salvar('vd_comissao',Object.assign({},c.r,{status:'aberta',reaberto_por:usuario()||'',reaberto_em:new Date().toISOString()}));aviso('Comissão reaberta.');NAV.re()})}
 /* ---------- ACERTO COM O VENDEDOR (Gestão de Vendas › 🤝 Acerto com o vendedor) ----------
    Acerto de caixa do vendedor da Venda In Natura, em duas origens: espécie (em mãos) e a Conta Bancária Piscicultura, que ele movimenta.
    Recebimentos In Natura: DINHEIRO fica em mãos; PIX, transferência, depósito, boleto e cheque caem na conta.
