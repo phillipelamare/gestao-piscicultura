@@ -2,7 +2,7 @@
    Guarda o sistema (index.html, config, rascunho, ícones) e as bibliotecas usadas (Supabase, planilha, PDF, mapa)
    para abrir mesmo sem sinal. Os dados ficam no aparelho (cópia local + fila de envio) e sobem quando a internet volta.
    O banco (Supabase) nunca passa por aqui. A Venda direta tem o próprio controle (venda-direta/sw.js). */
-const CACHE='gp-v1';
+const CACHE='gp-v2';
 const APP=['./','./index.html','./config.js','./rascunho.js','./logo_fjk.png','./manifest.json','./venda-direta/icone-192.png','./venda-direta/icone-512.png'];
 const LIBS=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js','https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
