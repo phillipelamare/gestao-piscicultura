@@ -4740,7 +4740,8 @@ const DIVISOES=['População (un)','Biomassa (kg)','População (un) x dias','Á
 const DIV_PADRAO='População (un)';
 /* subcategorias que NÃO são rateadas: compra para o estoque (o custo entra no lote pelo consumo) */
 const SEM_RATEIO=['Estoque','Doação'];
-const rateavel=f=>f&&f.os_tipo_fluxo!=='Entrada'&&!SEM_RATEIO.includes(subcatDe(f))&&!f['Created By'];
+/* 25/12: transferência entre contas (ex.: pagamento do Setor de Vendas à fazenda) não é custo e não entra em rateio */
+const rateavel=f=>f&&f.os_tipo_fluxo!=='Entrada'&&!f.transferencia&&subcatDe(f)!=='Transferência entre contas'&&!SEM_RATEIO.includes(subcatDe(f))&&!f['Created By'];
 const subcatDe=f=>f.subcategoria||SUBCAT_ID[f.fk_fluxo_caixa_subcategoria]||'';
 const principalDe=sc=>(SUBCAT.find(x=>x[0]===sc)||[])[1];
 const stxF=f=>{if((f.os_status==='A pagar'||f.os_status==='A receber')&&d10(f.data_cobranca)<hoje())return 'Atrasado';return f.os_status};
