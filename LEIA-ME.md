@@ -91,6 +91,14 @@ App da venda direta do peixe (despesca na fazenda com bruto/tara, vendas com pes
 
 Em todo o sistema (gestão e venda direta), o que é digitado em telas e janelas fica guardado no aparelho enquanto se digita. Se a janela fechar sem salvar, a página recarregar, a internet cair ou o celular desligar, ao abrir de novo a mesma tela ou janela os campos voltam preenchidos com o aviso **📝 Rascunho recuperado** (botão **Descartar** para limpar). O rascunho é apagado sozinho quando o lançamento é salvo. Campos de filtro, busca e senha não entram no rascunho. Rascunhos com mais de 30 dias são apagados.
 
+## Despesas recebidas da FJK Agropecuária
+
+As despesas do centro de custo Piscicultura lançadas no sistema da FJK chegam em **Comercial › Despesas a aprovar** e só viram custo quando o Administrador aprova.
+
+- **Banco:** `supabase/despesas_fjk.sql` (rodar uma vez; só acrescenta). As despesas ficam em `registros`, tipo `desp_ext`. O site não grava esse tipo direto; a decisão passa pela função `fjk_decidir_despesa`.
+- **Entrada:** Edge Function `receber-despesas-fjk`, publicada com a verificação de JWT desligada e protegida pela chave `FJK_CHAVE_RECEBIMENTO` (Edge Functions › Secrets, 32 caracteres ou mais). Sem a chave, ela recusa tudo.
+- **Lançamento criado:** Pago, na data de emissão, na conta "Pago pela FJK Agropecuária", que não mexe no saldo das outras contas.
+
 ## Próxima etapa
 
 Integrar com o app **Piscicultura** comercial (retirada da água, venda ao atravessador e ao consumidor final, controle de vendas cliente a cliente).
