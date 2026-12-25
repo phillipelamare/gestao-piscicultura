@@ -449,11 +449,19 @@ async function salvar(t,o){
 /* cópia local dos dados (para abrir sem internet) acompanha os lançamentos */
 let tCache=null;function cacheDepois(){clearTimeout(tCache);tCache=setTimeout(()=>{guardarCache().catch(()=>{})},2000)}
 async function excluir(t,id){const o0=get(t,id);if(!o0)return;const o=Object.assign({},o0);o.excluido=true;o.excluido_em=new Date().toISOString();o.excluido_por=(typeof usuario==='function'&&usuario())||'';await salvar(t,o)}
+/* 25/12: despesca operacional já APROVADA na base não pode voltar para "Aguardando aprovação"/"Finalizado" por um envio
+   antigo de outro aparelho (celular sem atualizar). Só o "Reabrir para edição" do administrador (reaberto_em) desfaz a aprovação. */
+async function protegeDopAprovada(lote){try{const L=lote.filter(f=>f.tipo==='desp_oper'&&!f.excluido&&f.dados&&f.dados.status!=='apr');if(!L.length)return;
+  const{data,error}=await DB.sb.from('registros').select('id,dados').eq('tipo','desp_oper').in('id',L.map(f=>f.id));if(error||!data)return;let n=0;
+  data.forEach(x=>{const d=x.dados||{};if(d.status!=='apr'||d.excluido)return;const f=L.find(y=>y.id===x.id),loc=f.dados;if(loc.reaberto_em&&(!d.aprovado_em||loc.reaberto_em>=d.aprovado_em))return;
+    const keep=Object.assign({},d);['conc_desp','conc_bio','bio_pesagem'].forEach(k=>{if(loc[k]&&!keep[k])keep[k]=loc[k]});f.dados=keep;f.excluido=!!keep.excluido;DB.m.desp_oper.set(String(x.id),keep);n++});
+  if(n)setTimeout(()=>{try{aviso(n+' despesca(s) já aprovada(s) não foi(ram) alterada(s): um envio antigo deste aparelho tentou voltar para "Aguardando aprovação".',true);NAV.re&&NAV.re()}catch(e){}},50)}catch(e){console.error(e)}}
 async function enviarFila(){
   if(SIM||!DB.sb||enviarFila.ocup||!DB.fila.length)return;enviarFila.ocup=true;
   /* a mesma ficha pode ter sido salva várias vezes sem internet: envia só a versão mais recente de cada uma
      (o banco recusa o lote inteiro se a mesma ficha aparece duas vezes no mesmo envio) */
   try{while(DB.fila.length){const n=Math.min(DB.fila.length,400),m=new Map();DB.fila.slice(0,n).forEach(f=>m.set(f.tipo+'|'+f.id,f));const lote=[...m.values()];
+      await protegeDopAprovada(lote);
       const{error}=await DB.sb.from('registros').upsert(lote,{onConflict:'tipo,id'});if(error)throw error;DB.fila.splice(0,n);ls.set('gp_fila',DB.fila)}DB.erroEnvio='';status(true)}
   catch(e){DB.erroEnvio=String(e&&(e.message||e))||'erro';status(navigator.onLine?true:false)}
   enviarFila.ocup=false;try{document.dispatchEvent(new CustomEvent('gp-conexao'))}catch(e){}
@@ -5257,7 +5265,7 @@ function dopEditor(box,r,modo,aoMudar){cssDop();GEO.ligar();{const vig=()=>{if(!
       else if(r.status==='env'){ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Transmitido para aprovação.</span>');bt('◀ Tanques do dia','ok',()=>aoMudar&&aoMudar('voltar'));bt('Retomar edição','sec',()=>{r.status='final';salva();pinta()})}
       else{ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Aprovado.</span>');bt('◀ Tanques do dia','ok',()=>aoMudar&&aoMudar('voltar'))}}
     else if(!regrasPerfil().admin){ac.insertAdjacentHTML('beforeend','<span class="msg" style="align-self:center">Somente consulta — aprovar, devolver ou excluir é só do administrador.</span>');bt('Ver prévia da despesca','sec',()=>verPrevia(false))}
-    else{if(r.status!=='apr'){bt('✅ Aprovar','ok',aprovar);bt('↩ Devolver para correção','sec',devolver);bt('Excluir','er',excl)}else{bt('Reabrir para edição','sec',()=>{r.status='env';delete r.aprovado_por;delete r.aprovado_em;delete r.previa;salva();pinta()});bt('Ver prévia da despesca','sec',()=>verPrevia(false))}}
+    else{if(r.status!=='apr'){bt('✅ Aprovar','ok',aprovar);bt('↩ Devolver para correção','sec',devolver);bt('Excluir','er',excl)}else{bt('Reabrir para edição','sec',()=>{r.status='env';r.reaberto_em=new Date().toISOString();delete r.aprovado_por;delete r.aprovado_em;delete r.previa;salva();pinta()});bt('Ver prévia da despesca','sec',()=>verPrevia(false))}}
     if(B)return;
     {const d=ls.get(RK,null);if(d&&(d.ed||null)===(st.ed||null)){const p=(s,v)=>{const i=g(s);if(i&&v!=null&&v!=='')i.value=v};p('#dopb',d.pb);p('#dope',d.pe);p('#dota',d.ta);if(d.pb||d.pe)marca('↺ Digitação recuperada (bag ainda não lançado)')}}
     ['#dopb','#dope','#dota'].forEach(s=>{const i=g(s);if(i)i.addEventListener('input',rascGuarda)});
