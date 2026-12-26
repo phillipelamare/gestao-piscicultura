@@ -2377,7 +2377,7 @@ function pintarKpis(){const base=PAI_FILT&&PAINEL.modo==='pov'&&PAINEL.vis==='li
   const todos=base;const PS=SELP.size?todos.filter(l=>SELP.has(String(l._id))):[];const nSel=PS.length;KP_NSEL=nSel;const P=nSel?PS:todos;
   {const n=document.querySelector('#ntq');if(n&&PAINEL.modo!=='prep')n.textContent=(nSel?nSel+' selecionado'+(nSel>1?'s':'')+' · ':'')+new Set(base.map(l=>String(l.fk_tanque))).size+' tanques'}
   const box=document.getElementById('kp');if(!box)return;
-  const D=Object.fromEntries(cardsDef(P).map(k=>[k[0],k]));const min=!!ls.get('gp_cards_min',false);
+  const D=Object.fromEntries(cardsDef(P).map(k=>[k[0],k]));if(PAINEL.modo==='prep'){const TP=all('viveiros').filter(t=>!t.excluido&&t.os_status==='Em preparação');Object.keys(D).forEach(k=>{D[k]=[D[k][0],D[k][1],'—',false,null]});D['Tanques povoados']=['Tanques povoados','🌊',nf(TP.length),false,'Tanques em preparação'];D['Custo em cultivo total']=['Custo em cultivo total','📉',rs(TP.reduce((a,t)=>a+custoPrep(t),0)),false,'Custo em preparação']}const min=!!ls.get('gp_cards_min',false);
   box.innerHTML=(nSel?'<div class="selinfo">Indicadores de <b>'+nSel+'</b> tanque(s) selecionado(s) · <a href="#" id="limpsel">mostrar todos</a></div>':'')+(min?'':'<div class="kpis mp">'+cardsSel().filter(n=>D[n]).map(n=>{const k=D[n];
     return '<div class="kpi'+(k[3]?' neg':'')+'"'+(n==='Biomassa total'?' data-kp="bio" style="cursor:pointer" title="Biomassa por biometria"':n==='Ração total'?' data-kp="rac" style="cursor:pointer" title="Ração por tanque"':'')+'><i>'+k[1]+'</i><div><small>'+(k[4]||n)+(n==='Biomassa total'||n==='Ração total'?' <span style="font-size:11px">↗</span>':'')+'</small><b>'+k[2]+'</b></div></div>'}).join('')+'</div>')+
     '<div style="display:flex;justify-content:flex-end;gap:10px;margin:-4px 2px 6px"><a href="#" id="cfgc" style="font-size:12px">⚙ Configurar cards</a><a href="#" id="minc" style="font-size:12px" title="'+(min?'Mostrar':'Recolher')+' cards">'+(min?'▾':'▴')+'</a></div>';
@@ -2573,9 +2573,8 @@ function lotesPainel(box){PAI_FILT=null;
   if(PAINEL.modo==='prep'){
     tabela(lc,{titulo:'Painel · Tanques em preparação',linhas:()=>all('viveiros').filter(t=>t.os_status==='Em preparação'),
      filtros:[{k:'li',t:'Linha',f:t=>linhaDe(t)},{k:'ti',t:'Tipo tanque',f:t=>t.os_tipo_tanque}],
-     colunas:[acoesCol,{t:'Tanque',f:t=>t.nome_tanque},{t:'Linha',f:t=>linhaDe(t),n:1},{t:'Tipo',f:t=>t.os_tipo_tanque},{t:'Tamanho (m²)',f:t=>+t['tamanho_m²']||0,...fN(),tot:1},
-      {t:'Início da preparação',f:t=>d10(t.data_inicio_preparacao),...fDt},{t:'Dias em preparação',f:t=>t.data_inicio_preparacao?dias(t.data_inicio_preparacao,hoje()):null,...fN()},{t:'Lote previsto',f:t=>t.nome_lote_preparo||''}],
-     ord:1,dir:1,posPintar:tb=>tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoesPrep(get('viveiros',b.dataset.id),b)})});
+     colunas:[acoesCol,{t:'Data início',f:t=>d10(t.data_inicio_preparacao),...fDt},{t:'Tanque',f:t=>t.nome_tanque},{t:'Lote',f:t=>nomeLotePrep(t)},{t:'Custo atual',f:t=>custoPrep(t),...fR,tot:1},{t:'Dias em preparação',f:t=>t.data_inicio_preparacao?dias(t.data_inicio_preparacao,hoje()):null,...fN()}],
+     ord:2,dir:1,posPintar:tb=>tb.querySelectorAll('.ac').forEach(b=>b.onclick=e=>{e.stopPropagation();menuAcoesPrep(get('viveiros',b.dataset.id),b)})});
     return;
   }
   const D=Object.fromEntries(colsPainelDef());const cols=colsPainel().filter(n=>D[n]&&!(semValores()&&/Custo|Faturamento|Resultado|Preço|Valor/.test(n))).map(n=>alertaCol(n,D[n]));
@@ -2846,29 +2845,49 @@ function menuFlutuante(btn,itens){
   m.querySelectorAll('button').forEach(b=>b.onclick=e=>{e.stopPropagation();m.remove();itens[+b.dataset.i].fn()});
   setTimeout(()=>document.addEventListener('click',function fx(){m.remove();document.removeEventListener('click',fx)}),0);
 }
+/* 26/12: preparação do tanque igual ao Meu Pescado — cria um lote "Não povoado" (nome "-" ou o informado) que recebe os custos
+   lançados durante a preparação (fertilização/calagem); no povoamento esse mesmo lote vira o lote povoado e leva o custo junto. */
+const lotePrepDe=t=>{if(!t)return null;const l=t.fk_lote_preparo?get('lote',t.fk_lote_preparo):null;return l&&!l.excluido&&l.os_status==='Não povoado'?l:null};
+function garantirLotePrep(t){const l0=lotePrepDe(t);if(l0)return l0;const o={_id:uid(),nome_lote:t.nome_lote_preparo||'-',os_status:'Não povoado',fk_tanque:t._id,fk_tanque_inicial:t._id,data_inicio_preparacao:t.data_inicio_preparacao||hoje(),sobrev_estat:1,custo_total:0,racao_fca:0,populacao_atual:0,biomassa:0};
+  salvar('lote',o).catch(()=>{});t.fk_lote_preparo=o._id;salvar('viveiros',t).catch(()=>{});return get('lote',o._id)}
+const custoPrep=t=>{const l=lotePrepDe(t);return l?(+l.custo_total||0):0};
+const lancsPrep=l=>l?['calcario','nutri__o','analiseagua','controleestoque'].flatMap(k=>all(k).filter(r=>String(r.fk_lote)===String(l._id)&&(k!=='controleestoque'))):[];
+const nomeLotePrep=t=>{const l=lotePrepDe(t);return (l&&l.nome_lote)||t.nome_lote_preparo||'-'};
 function menuAcoesPrep(t,btn){if(!t)return;menuFlutuante(btn,[
-  {t:'Povoar este tanque (novo lote)',fn:()=>novoLote({tanque:t._id,nome:t.nome_lote_preparo})},
-  {t:'Cancelar preparação',er:1,fn:()=>confirmar('O tanque <b>'+esc(t.nome_tanque)+'</b> volta a ficar <b>Livre</b>. Confirma?',async()=>{Object.assign(t,{os_status:'Livre',data_inicio_preparacao:null,nome_lote_preparo:null});await salvar('viveiros',t);NAV.re()},{sim:'Cancelar preparação'})}])}
+  {t:'Relatório',fn:()=>relatorioPrep(t)},
+  {t:'Alterar nome',fn:()=>alterarNomePrep(t)},
+  {t:'Povoar este tanque (novo lote)',fn:()=>novoLote({tanque:t._id,nome:lotePrepDe(t)&&lotePrepDe(t).nome_lote!=='-'?lotePrepDe(t).nome_lote:t.nome_lote_preparo})},
+  {t:'Excluir lote',er:1,fn:()=>excluirLotePrep(t)}])}
+function relatorioPrep(t){const l=lotePrepDe(t);const ini=d10(t.data_inicio_preparacao||(l&&l.data_inicio_preparacao)),fim=hoje();const fd=v=>{v=d10(v);return v?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(2,4):'—'};
+  const R=lancsPrep(l).filter(r=>r.fk_estoque);const G=new Map();R.forEach(r=>{const e=get('estoque',r.fk_estoque)||{};const k=e._id||'?';const o=G.get(k)||{n:e.nome_estoque||'—',tp:e.os_tipo_estoque||'',q:0,v:0,u:typeof unE==='function'?unE(e):'kg'};o.q+=+r.quantidade||0;o.v+=+r.valor_total||0;G.set(k,o)});const tot=l?(+l.custo_total||0):0;
+  janela('Relatório de custos - '+t.nome_tanque,'<p>Período em preparação '+fd(ini)+' a '+fd(fim)+' | '+(ini?dias(ini,fim):0)+' dias</p><p><b>Custos variáveis</b></p>'+(G.size?'<div class="tw"><table class="t"><thead><tr><th>Produto</th><th>Tipo</th><th class="n">Quantidade</th><th class="n">Valor</th></tr></thead><tbody>'+[...G.values()].map(o=>'<tr><td>'+esc(o.n)+'</td><td>'+esc(o.tp)+'</td><td class="n">'+nf(o.q,2)+' '+esc(o.u)+'</td><td class="n">'+rs(o.v)+'</td></tr>').join('')+'</tbody></table></div>':'')+
+   '<div style="background:#d32f2f;color:#fff;text-align:center;border-radius:6px;padding:9px;margin-top:10px"><small>TOTAL DOS CUSTOS</small><br><b>'+rs(tot)+'</b></div>',{peq:1})}
+function alterarNomePrep(t){const l=lotePrepDe(t);const j=janela('Alterar nome do lote','<div class="form"><div class="f s6"><label>Nome atual</label><input value="'+esc(nomeLotePrep(t))+'" disabled></div><div class="f s6"><label>Novo nome</label><input id="apn" placeholder="Escreva o novo nome"></div></div>',
+  {peq:1,botoes:[{t:'Confirmar',fn:async f=>{const n=j.el.querySelector('#apn').value.trim();if(!n)return aviso('Escreva o novo nome.',true);const lp=l||garantirLotePrep(t);lp.nome_lote=n;await salvar('lote',lp);t.nome_lote_preparo=n;await salvar('viveiros',t);f();aviso('Nome do lote alterado.');NAV.re()}}]})}
+function excluirLotePrep(t){const l=lotePrepDe(t);const L=lancsPrep(l);
+  if(L.length)return info('O lote em preparação do tanque <b>'+esc(t.nome_tanque)+'</b> tem <b>'+L.length+'</b> lançamento(s) de manejo (custo '+rs(custoPrep(t))+'). Exclua esses lançamentos antes de excluir o lote.');
+  confirmar('Excluir o lote em preparação do tanque <b>'+esc(t.nome_tanque)+'</b>? O tanque volta a ficar <b>Livre</b>.',async()=>{if(l)await excluir('lote',l._id);Object.assign(t,{os_status:'Livre',data_inicio_preparacao:null,nome_lote_preparo:null,fk_lote_preparo:null});await salvar('viveiros',t);aviso('Lote excluído; tanque livre.');NAV.re()},{sim:'Excluir lote'})}
 function prepararTanque(){
-  const j=janela('Tanque em preparação','<div id="fm"></div><div id="lst" style="margin-top:10px"></div>',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Criar',fn:f=>gravar(f)}]});
-  const F=formulario(j.el.querySelector('#fm'),[{k:'data',r:'Data início',t:'dt',v:hoje(),s:'s4'},{k:'tipo',r:'Tipo dos tanques',t:'sel',o:opT(OP.tipoTanque),v:'Escavado',s:'s4'},{k:'n',r:'Número de tanques',t:'int',v:1,s:'s4'}]);
-  const lst=j.el.querySelector('#lst');
+  const j=janela('Tanque em preparação','<div id="fm"></div><label class="chk" style="margin:6px 0"><input type="checkbox" id="pnm" style="width:auto"> Desejo colocar um nome para o lote</label><div id="lst" style="margin-top:6px"></div>',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Criar',fn:f=>gravar(f)}]});
+  const F=formulario(j.el.querySelector('#fm'),[{k:'data',r:'Data início',t:'dt',v:hoje(),s:'s6'},{k:'tipo',r:'Tipo dos tanques',t:'sel',o:opT(OP.tipoTanque),v:'Escavado',s:'s6'},{k:'n',r:'Número de tanques',t:'int',ph:'Número de tanques',s:'s12'}]);
+  const lst=j.el.querySelector('#lst'),cnm=j.el.querySelector('#pnm');
   const livres=()=>opTanques(t=>t.os_status==='Livre'&&(t.os_tipo_tanque||'Escavado')===F.get('tipo'));
   function montar(){
-    const n=Math.max(0,Math.min(30,Math.round(F.get('n')||0)));
-    const ant=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:x.querySelector('input').value}));
-    const ops=livres();lst.innerHTML='';
+    const n=Math.max(0,Math.min(30,Math.round(F.get('n')||0)));const comNome=cnm.checked;
+    const ant=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:(x.querySelector('input[data-nm]')||{}).value||''}));
+    const ops=livres();lst.innerHTML='';if(!n)return;
     if(!ops.length){lst.innerHTML='<div class="msg">Não há tanques livres do tipo '+esc(F.get('tipo')||'—')+'.</div>';return}
-    for(let i=0;i<n;i++){const a=ant[i]||{};const d=document.createElement('div');d.className='form';d.style.marginBottom='8px';
-      d.innerHTML=campoHtml({k:'t'+i,r:'Tanque '+(i+1),t:'sel',s:'s6'})+campoHtml({k:'nm'+i,r:'Nome do lote (opcional)',v:a.nm,s:'s6'});lst.appendChild(d);
-      criarCaixa(d.querySelector('.cx'),{opcoes:ops,valor:a.t,ph:'Tanque livre'});ativarCampos(d)}
+    for(let i=0;i<n;i++){const a=ant[i]||{};const d=document.createElement('div');d.className='form caixa';d.style.margin='0 0 8px';
+      d.innerHTML=campoHtml({k:'t'+i,r:'Tanque',t:'sel',s:'s12'})+(comNome?'<div class="f s12"><label>Nome do lote</label><input data-nm="1" placeholder="Nome do lote" value="'+esc(a.nm||'')+'"></div>':'');lst.appendChild(d);
+      criarCaixa(d.querySelector('.cx'),{opcoes:ops,valor:a.t,ph:'Tanque'});ativarCampos(d)}
   }
-  F.on('n','input',montar);F.on('tipo','change',montar);montar();
+  F.on('n','input',montar);F.on('tipo','change',montar);cnm.onchange=montar;montar();
   async function gravar(fechar){
-    const d=F.dados();const L=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:x.querySelector('input').value.trim()})).filter(x=>x.t);
+    const d=F.dados();const L=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:cnm.checked?((x.querySelector('input[data-nm]')||{}).value||'').trim():''})).filter(x=>x.t);
     if(!d.data||!L.length)return aviso('Informe a data e ao menos um tanque.',true);
     if(new Set(L.map(x=>x.t)).size<L.length)return aviso('O mesmo tanque foi informado mais de uma vez.',true);
-    for(const x of L){const t=get('viveiros',x.t);Object.assign(t,{os_status:'Em preparação',data_inicio_preparacao:d.data,nome_lote_preparo:x.nm||null});await salvar('viveiros',t)}
+    for(const x of L){const t=get('viveiros',x.t);const l=await salvar('lote',{nome_lote:x.nm||'-',os_status:'Não povoado',fk_tanque:t._id,fk_tanque_inicial:t._id,data_inicio_preparacao:d.data,sobrev_estat:1,custo_total:0,racao_fca:0,populacao_atual:0,biomassa:0});
+      Object.assign(t,{os_status:'Em preparação',data_inicio_preparacao:d.data,nome_lote_preparo:x.nm||null,fk_lote_preparo:l._id});await salvar('viveiros',t)}
     fechar();aviso(L.length+' tanque(s) em preparação.');PAINEL.modo='prep';PAINEL.vis='lista';ls.set('gp_painel',PAINEL);NAV.re();
   }
 }
@@ -3012,7 +3031,8 @@ function novoLote(pre){
   const j=janela('Novo lote (povoamento)','<div id="fm"></div><div class="caixa" style="margin-top:12px"><h3>Distribuição nos tanques</h3><div id="dist"></div><button class="btn sec pq" id="add">+ Adicionar tanque</button></div>',{botoes:[{t:'Cancelar',c:'cin',fn:f=>f()},{t:'Salvar',fn:f=>gravar(f)}]});
   const F=formulario(j.el.querySelector('#fm'),[{k:'nome',r:'Nome do lote',v:pre.nome||('Lote '+String(all('lote').filter(l=>l.os_status==='Lote pai').length+1).padStart(2,'0')),s:'s4'},{k:'os_especie',r:'Espécie',t:'sel',o:opT(OP.especies),v:U.os_especie,s:'s4'},{k:'os_fase',r:'Fase',t:'sel',o:opT(OP.fases),v:U.os_fase,s:'s4'},
    {k:'data',r:'Data de povoamento',t:'dt',v:hoje(),s:'s4'},{k:'bio',r:'Biometria inicial (g)',t:'num',d:1,v:U.bio,s:'s4'},{k:'preco_kg',r:'Preço de venda (R$/kg)',t:'num',v:U.preco_kg,s:'s4'},
-   {k:'fk_parceiro',r:'Fornecedor de alevinos',t:'sel',o:opParc(p=>/alevino|larva/i.test(p.os_tipo_parceiro||'')),v:U.fk_parceiro,s:'s6'},{k:'valor',r:'Valor total dos alevinos (R$)',t:'num',s:'s3'},{k:'status_pg',r:'Pagamento',t:'sel',o:opT(['A pagar','Pago']),v:'A pagar',s:'s3'}]);
+   {k:'fk_parceiro',r:'Fornecedor de alevinos',t:'sel',o:opParc(p=>/alevino|larva/i.test(p.os_tipo_parceiro||'')),v:U.fk_parceiro,s:'s6'},{k:'valor',r:'Valor total dos alevinos (R$)',t:'num',s:'s3'},{k:'status_pg',r:'Pagamento',t:'sel',o:opT(['A pagar','Pago']),v:'A pagar',s:'s3'},
+   {k:'idade',r:'Idade inicial (dias)',t:'int',s:'s3'},{k:'estresse',r:'Taxa de estresse (%)',t:'num',s:'s3'},{k:'aval',r:'Avaliação (1 a 10)',t:'sel',o:opT(['1','2','3','4','5','6','7','8','9','10']),s:'s3'},{k:'obs',r:'Observações',s:'s3'}]);
   const dist=j.el.querySelector('#dist');let n=0;
   const add=()=>{n++;const d=document.createElement('div');d.className='form';d.style.marginBottom='8px';d.innerHTML=campoHtml({k:'t'+n,r:'Tanque',t:'sel',s:'s8'})+campoHtml({k:'q'+n,r:'Quantidade (un)',t:'int',s:'s4'});dist.appendChild(d);criarCaixa(d.querySelector('[data-campo="t'+n+'"]'),{opcoes:opTanques(t=>t.os_status!=='Ocupado'),valor:n===1?pre.tanque:undefined,ph:'Tanque livre'});ativarCampos(d)};
   add();j.el.querySelector('#add').onclick=add;
@@ -3023,8 +3043,11 @@ function novoLote(pre){
     const tot=linhas.reduce((a,x)=>a+x.q,0),bio=d.bio||0,val=d.valor||0;
     const pai=await salvar('lote',{nome_lote:d.nome,os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Lote pai',data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:tot,populacao_atual:tot,biometria:bio,biomassa:tot*bio/1000,custo_total:val,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe'});
     for(const x of linhas){const t=get('viveiros',x.t);const p=x.q/tot;
-      const l=await salvar('lote',{nome_lote:d.nome+' ['+t.nome_tanque+']',os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Povoado',fk_tanque:t._id,fk_lote_pai:pai._id,data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:x.q,populacao_atual:x.q,biometria:bio,biomassa:x.q*bio/1000,biomassa_inicial:x.q*bio/1000,custo_total:val*p,racao_fca:0,sobrev_estat:1,sobrev_rest:1,preco_kg:d.preco_kg,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe',data_inicio_preparacao:t.data_inicio_preparacao||null,fk_tanque_inicial:t._id});
-      Object.assign(t,{os_status:'Ocupado',fk_lote_atual:l._id,ciclo_tanque:(+t.ciclo_tanque||0)+1,data_inicio_preparacao:null,nome_lote_preparo:null});await salvar('viveiros',t)}
+      const pl=lotePrepDe(t);const ext={idade_inicial_dias:d.idade??null,taxa_estresse:d.estresse??null,avaliacao_inicial:d.aval||null,observacoes:d.obs||null};
+      const base={nome_lote:d.nome+' ['+t.nome_tanque+']',os_especie:d.os_especie,os_fase:d.os_fase,os_status:'Povoado',fk_tanque:t._id,fk_lote_pai:pai._id,data_recebimento:d.data,data_povoamento_tanque:d.data,populacao_inicial:x.q,populacao_atual:x.q,biometria:bio,biomassa:x.q*bio/1000,biomassa_inicial:x.q*bio/1000,custo_total:val*p,racao_fca:0,sobrev_estat:1,sobrev_rest:1,preco_kg:d.preco_kg,fk_parceiro:d.fk_parceiro,os_tipo_produto:'Peixe',data_inicio_preparacao:t.data_inicio_preparacao||null,fk_tanque_inicial:t._id};
+      /* 26/12: tanque em preparação — o lote "Não povoado" vira o lote povoado (mesmo registro) e soma o custo da preparação */
+      const l=await salvar('lote',pl?Object.assign({},pl,base,ext,{custo_total:val*p+(+pl.custo_total||0),custo_preparacao:+pl.custo_total||0,data_inicio_preparacao:pl.data_inicio_preparacao||base.data_inicio_preparacao}):Object.assign(base,ext));
+      Object.assign(t,{os_status:'Ocupado',fk_lote_atual:l._id,ciclo_tanque:(+t.ciclo_tanque||0)+1,data_inicio_preparacao:null,nome_lote_preparo:null,fk_lote_preparo:null});await salvar('viveiros',t)}
     if(val>0)await salvar('fluxocaixa',{os_tipo_fluxo:'Saída',os_status:d.status_pg,os_categoria:'Despesas variáveis diretas',valor:val,descricao:'Alevinos - '+d.nome+' ('+nf(tot)+' un)',fk_parceiro:d.fk_parceiro,data_cobranca:d.data,data_entrada:d.data,data_pagamento:d.status_pg==='Pago'?d.data:null,parcela:1,custo_povoamento:true,fk_lote:[pai._id],fk_conta_bancaria:contaPadrao()});
     gUlt('lote',{os_especie:d.os_especie,os_fase:d.os_fase,preco_kg:d.preco_kg,bio:d.bio,fk_parceiro:d.fk_parceiro});
     fechar();aviso(d.nome+' povoado em '+linhas.length+' tanque(s), '+nf(tot)+' un.');NAV.re();
@@ -4366,9 +4389,9 @@ function calagemModo(modo){
   const L=()=>lotesSel(C),area=l=>+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0;
   C.itens=()=>{const e=get('estoque',C.est);if(!e)return[];return L().map(l=>({l,e,q:+C.q[l._id]||0})).filter(x=>x.q>0)};
   const pDados={html:C=>'<div class="form"><div class="f s6"><label>Responsável*</label>'+selHtml('cr',opUsuarios(),C.resp,'Responsável')+'</div><div class="f s6"><label>Data de realização*</label><input type="date" id="cd" value="'+C.data+'"></div></div>'+(modo==='express'?'':'<div id="cst"></div>')+'<div class="f"><label>Observações</label><textarea id="co" placeholder="Observações">'+esc(C.obs)+'</textarea></div>',prox:'Próximo passo',
-    init:(b,C)=>{if(modo!=='express')C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids})},
+    init:(b,C)=>{if(modo!=='express')C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids,prep:true})},
     ok:(b,C)=>{C.resp=b.querySelector('#cr').value;C.data=b.querySelector('#cd').value;C.obs=b.querySelector('#co').value;if(!C.resp)return 'Escolha o responsável.';if(!C.data)return 'Informe a data de realização.';if(modo!=='express'){C.ids=C._S.get();if(!C.ids.length)return 'Selecione ao menos um tanque.'}return true}};
-  const pTanques={html:()=>'<div id="cst"></div>',init:(b,C)=>{C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids})},prox:'Próximo passo',ok:(b,C)=>{C.ids=C._S.get();return C.ids.length?true:'Selecione ao menos um tanque.'}};
+  const pTanques={html:()=>'<div id="cst"></div>',init:(b,C)=>{C._S=seletorTanques(b.querySelector('#cst'),{sel:C.ids,prep:true})},prox:'Próximo passo',ok:(b,C)=>{C.ids=C._S.get();return C.ids.length?true:'Selecione ao menos um tanque.'}};
   const pProduto={html:C=>{const e=get('estoque',C.est);const op=opEst(estCal).map(o=>{const x=get('estoque',o.v);return {v:o.v,t:o.t+' - ('+(x&&x.os_tipo_estoque||'')+' '+unE(x)+')'}});
      let h=modo==='express'?'<div class="f"><label>'+(e?'Item do estoque ('+unE(e)+')':'Produto do estoque*')+'</label>'+selHtml('ce',op,C.est,'Escolha o produto')+'</div>'
        :'<div class="form"><div class="f s6"><label>Produto do estoque*</label>'+selHtml('ce',op,C.est,'Escolha o produto')+'</div><div class="f s6"><label>Quantidade total*</label><input id="cqt" inputmode="decimal" placeholder="Quantidade total" value="'+(C.total!=null?nf(C.total,2):'')+'"></div></div>';
@@ -5078,11 +5101,11 @@ async function ratearPendentes(){
 async function aplicarRateio(rat,sinal){for(const x of rat||[]){const l=get('lote',x.l);if(!l)continue;l.custo_total=Math.round(((+l.custo_total||0)+sinal*(+x.v||0))*100)/100;await salvar('lote',l)}}
 const tanquesTxt=f=>{const ids=lotesDoFluxo(f);if(!ids.length)return '';const ns=ids.map(id=>{const l=get('lote',id);return l?nomeT(l.fk_tanque):null}).filter(Boolean);if(!ns.length)return ids.length+' lote(s)';return ns[0]+(ns.length>1?' +'+(ns.length-1):'')};
 /* seletor de tanques igual ao do Meu Pescado: busca, por linha, todos e contador */
-function seletorTanques(box,{sel=[],desab=false,aoMudar,despescados=false}={}){
+function seletorTanques(box,{sel=[],desab=false,aoMudar,despescados=false,prep=false}={}){
   /* 10/12: "Tanques já despescados" (igual ao MP): lança nutrição numa despesca do período (vai para o lote vendido) */
   const DS={on:false,de:somaDias(hoje(),-30),ate:hoje()};
   const despL=()=>all('lotevendidos').filter(v=>!v.excluido&&d10(v.data_despesca||v.data)>=DS.de&&d10(v.data_despesca||v.data)<=DS.ate).sort((a,b)=>d10(b.data_despesca||'').localeCompare(d10(a.data_despesca||''))).map(v=>loteVendidoSel(v));
-  const Pp=povoados().sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));const S=new Set(sel.map(String));
+  const Pp=povoados().concat(prep?all('viveiros').filter(t=>!t.excluido&&t.os_status==='Em preparação').map(garantirLotePrep).filter(Boolean):[]).sort((a,b)=>nomeT(a.fk_tanque).localeCompare(nomeT(b.fk_tanque),'pt',{numeric:true}));const S=new Set(sel.map(String));
   const linhas=all('linha1').sort((a,b)=>(a.numero_linha||0)-(b.numero_linha||0));const linhaDe=l=>{const t=get('viveiros',l.fk_tanque);return t?String(t.fk_linha):''};
   let P=Pp.slice();if(sel.some(x=>String(x).startsWith('V:'))){DS.on=true;P=despL()}
   box.setAttribute('data-norasc','1');box.innerHTML='<div class="stq"><div class="stq-top"><label class="chk"><input type="checkbox" id="sl"> Selecionar por linha</label>'+(despescados?'<label class="chk"><input type="checkbox" id="sdp"'+(DS.on?' checked':'')+'> Tanques já despescados</label><div id="sdd" class="form" style="width:100%;'+(DS.on?'':'display:none')+'"><div class="f s6"><label>Data da despesca · De</label><input type="date" id="sdde" value="'+DS.de+'"></div><div class="f s6"><label>Até</label><input type="date" id="sdat" value="'+DS.ate+'"></div></div>':'')+'<input id="sb" placeholder="Pesquisar tanque ou lote"><button type="button" class="btn sec pq" id="ssm" style="margin:0;white-space:nowrap">☑ Só marcados</button><span id="sn"></span></div><div class="form stq-f" style="margin:0 0 6px"><div class="f s3"><label>Lote</label><div id="sfo"></div></div><div class="f s3"><label>Lote por tanque</label><div id="sfl"></div></div><div class="f s3"><label>Linha</label><div id="sfi"></div></div><div class="f s3"><label>Fase</label><div id="sfa"></div></div></div><div class="stq-l" id="sll" hidden>'+linhas.map(x=>'<button type="button" data-li="'+esc(x._id)+'">'+esc(x.nome_linha||('Linha '+x.numero_linha))+'</button>').join('')+'</div><div class="stq-g" id="sg"></div><label class="chk"><input type="checkbox" id="st"> Selecionar todos os tanques</label></div>';
@@ -5094,7 +5117,7 @@ function seletorTanques(box,{sel=[],desab=false,aoMudar,despescados=false}={}){
   let SO=false;/* 13/12: "Só marcados" */const ssm=box.querySelector('#ssm');if(ssm)ssm.onclick=()=>{if(!SO&&!S.size)return aviso('Marque pelo menos um tanque.',true);SO=!SO;ssm.textContent=SO?'✖ Mostrar todos':'☑ Só marcados';ssm.classList.toggle('ok',SO);ssm.classList.toggle('sec',!SO);box.querySelector('#sb').disabled=SO;pinta()};
   const visiveis=()=>{if(SO)return P.filter(l=>S.has(String(l._id)));const q=box.querySelector('#sb').value.trim().toLowerCase();return P.filter(l=>(!q||nomeT(l.fk_tanque).toLowerCase().includes(q)||String(l.nome_lote).toLowerCase().includes(q))&&passaF(l))};
   const montaFiltros=()=>{[['lo','#sfo','Todos'],['lpt','#sfl','Todos'],['li','#sfi','Todas'],['fa','#sfa','Todas']].forEach(([k,id,ph])=>{const ops=[...new Set(P.map(vF[k]))].filter(x=>x!=='').sort((a,b)=>a.localeCompare(b,'pt',{numeric:true})).map(x=>({v:x,t:x}));if(FI[k])FI[k]=FI[k].filter(v=>ops.some(o=>o.v===v));const el=box.querySelector(id);el.innerHTML='';criarCaixa(el,{opcoes:ops,multi:true,ph,valor:FI[k],onChange:v=>{FI[k]=(v||[]).map(String);if(FI[k].length===ops.length)FI[k]=null;pinta()}});if(desab)el.style.pointerEvents='none'})};
-  const pinta=()=>{const V=visiveis();g.innerHTML=V.map(l=>'<button type="button" class="'+(S.has(String(l._id))?'on':'')+'" data-l="'+esc(l._id)+'" title="'+esc(l.nome_lote)+' · '+nf(l.biomassa,0)+' kg">'+esc(nomeT(l.fk_tanque))+(l._lv?'<br><small>'+esc(l.nome_lote)+' · '+df(d10(l._lv.data_despesca||''))+'</small>':'')+'</button>').join('')||'<small>'+(P.length?'Nenhum tanque com esses filtros.':DS.on?'Nenhuma despesca no período.':'Nenhum tanque povoado encontrado.')+'</small>';
+  const pinta=()=>{const V=visiveis();g.innerHTML=V.map(l=>'<button type="button" class="'+(S.has(String(l._id))?'on':'')+'" data-l="'+esc(l._id)+'" title="'+esc(l.nome_lote)+' · '+nf(l.biomassa,0)+' kg">'+esc(nomeT(l.fk_tanque))+(l.os_status==='Não povoado'?'<br><small>em preparação</small>':'')+(l._lv?'<br><small>'+esc(l.nome_lote)+' · '+df(d10(l._lv.data_despesca||''))+'</small>':'')+'</button>').join('')||'<small>'+(P.length?'Nenhum tanque com esses filtros.':DS.on?'Nenhuma despesca no período.':'Nenhum tanque povoado encontrado.')+'</small>';
     n.textContent=S.size+'/'+P.length+(V.length!==P.length?' · '+V.length+' no filtro':'');box.querySelector('#st').checked=V.length>0&&V.every(l=>S.has(String(l._id)));
     if(!desab)g.querySelectorAll('button').forEach(b=>b.onclick=()=>{const id=b.dataset.l;S.has(id)?S.delete(id):S.add(id);pinta();aoMudar&&aoMudar()})};
   box.querySelector('#sb').oninput=pinta;
