@@ -1373,7 +1373,7 @@ function imprimirHTML(tit,html){const w=window.open('','_blank');if(!w)return av
 function telaBiometriaTanque(el){
   tabela(el,{titulo:'Relatório de biometria por tanque',linhas:()=>povoados(),filtros:[{k:'li',t:'Linha',f:l=>{const t=get('viveiros',l.fk_tanque);return t?(get('linha1',t.fk_linha)||{}).nome_linha:null}},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)}],
    colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote},{t:'Área (m²)',f:l=>+(get('viveiros',l.fk_tanque)||{})['tamanho_m²']||0,...fN()},{t:'Data povoada',f:l=>d10(l.data_povoamento_tanque||l.data_recebimento),...fDt},
-    {t:'Pop. inicial',f:l=>popIniMP(l),...fN(),tot:1},{t:'Pop. atual',f:l=>+l.populacao_atual||0,...fN(),tot:1},{t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},
+    {t:'Pop. inicial',f:l=>popPov(l),...fN(),tot:1},{t:'Pop. atual',f:l=>+l.populacao_atual||0,...fN(),tot:1},{t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)},
     {t:'Dens. povoam. (un/m²)',f:l=>{const a=+(get('viveiros',l.fk_tanque)||{})['tamanho_m²'];return a?popPov(l)/a:null},...fN(2)},{t:'Dens. atual (un/m²)',f:l=>{const a=+(get('viveiros',l.fk_tanque)||{})['tamanho_m²'];return a?(+l.populacao_atual||0)/a:null},...fN(2)},
     {t:'Dias de cultivo',f:l=>ind(l).dc,...fN()},{t:'Biometria inicial (g)',f:l=>{const p=+l.populacao_inicial;return p?(+l.biomassa_inicial||0)*1000/p:null},...fN(2)},{t:'Data biometria',f:l=>d10(l.data_ultima_biometria),...fDt},{t:'Biometria (g)',f:l=>+l.biometria||0,...fN(2)},
     {t:'Ganho de biometria (g)',f:l=>{const p=+l.populacao_inicial;return (+l.biometria||0)-(p?(+l.biomassa_inicial||0)*1000/p:0)},...fN(2)},{t:'GMD acumulado (g/dia)',f:l=>{const p=+l.populacao_inicial,d=ind(l).dc;return d?((+l.biometria||0)-(p?(+l.biomassa_inicial||0)*1000/p:0))/d:null},...fN(2)},
@@ -2066,8 +2066,6 @@ const areaL=l=>+tq(l)['tamanho_m²']||0;
 /* população do povoamento (para a densidade inicial): a da primeira biometria do lote; sem ela, a população fixa do MP */const iniPov=l=>{const P0=pesagensL(l)[0];const base=(P0&&+(P0.pop_inicial??P0.populacao_atual))||+l.populacao_fixa||+l.populacao_inicial||0;let bm=P0?+P0.biomassa||0:0;if(!bm)bm=base*bioIniMP(l)/1000;
   /* lote formado por transferências: soma o que entrou nos primeiros 30 dias a contar da 1ª entrada (decisão de 07/12) */const E=entradasIniciais(l);if(E&&Math.round(E[0].pop)===Math.round(base)){const pp=E.reduce((a,x)=>a+x.pop,0),bb=E.reduce((a,x)=>a+x.bm,0);return {pop:pp,bm:bb}}return {pop:base,bm}};
 const popPov=l=>iniPov(l).pop;
-/* 27/12: coluna "Pop. inicial" como no MP = população inicial do lote no tanque (inclui o que entrou por transferência); a densidade de povoamento continua usando popPov */
-const popIniMP=l=>+l.populacao_inicial||popPov(l);
 let LT_C=null;const linhasTransfC=()=>{if(!LT_C||Date.now()-LT_C.t>3000)LT_C={t:Date.now(),v:linhasTransf()};return LT_C.v};
 const entradasIniciais=l=>{const id=String(l._id);const E=linhasTransfC().filter(x=>String(x.ld)===id&&String(x.la)!==id).sort((a,b)=>a.data.localeCompare(b.data));if(!E.length)return null;const dd=+((get('config','geral')||{}).povoamento_dias)||0;/* decisão de 07/12: prazo em aberto (0 = soma todas as entradas); pode ser limitado em Configurações */if(!(dd>0))return E;const lim=somaDias(E[0].data,dd);return E.filter(x=>x.data<=lim)};
 const pesagensL=l=>all('pesagem').filter(p=>String(p.fk_lote)===String(l._id)&&!p.excluido).sort((a,b)=>d10(a.data).localeCompare(d10(b.data)));
@@ -2540,7 +2538,7 @@ function colsPainelDef(){const fP=l=>{const u=pesagensL(l).slice(-1)[0];return u
   ['Linha',{t:'Linha',f:l=>linhaDe(get('viveiros',l.fk_tanque)),n:1}],['Lote',{t:'Lote',f:l=>PAI_NOME(l),fmt:v=>'<span class="lk">'+esc(v)+'</span>'}],['Fase',{t:'Fase',f:l=>l.os_fase||'-'}],['Classif.',{t:'Classif.',f:l=>l.os_classificacao||'-',n:1}],
   ['Fornecedor',{t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)}],['Cultivo',{t:'Cultivo',f:l=>ind(l).dc,fmt:v=>v==null?'-':nf(v)+' dias',n:1}],['Biometria',{t:'Biometria',f:l=>+l.biometria||0,fmt:v=>nf(v,2)+' g',n:1,dec:2}],
   ['Biomassa',{t:'Biomassa',f:l=>+l.biomassa||0,fmt:v=>nf(v,2)+' kg',n:1,dec:2,tot:1}],['FCA',{t:'FCA',f:l=>ind(l).fca,...fN(2),tot:L=>{const r=L.reduce((a,l)=>a+(+l.racao_fca||0),0),g=L.reduce((a,l)=>a+(+l.biomassa||0)-(+l.biomassa_inicial||0),0);return g>0?r/g:null}}],
-  ['Pop. atual',{t:'Pop. atual',f:l=>+l.populacao_atual||0,fmt:v=>nf(v)+' un',n:1,tot:1}],['Pop. inicial',{t:'Pop. inicial',f:l=>popIniMP(l),fmt:v=>nf(v)+' un',n:1,tot:1}],
+  ['Pop. atual',{t:'Pop. atual',f:l=>+l.populacao_atual||0,fmt:v=>nf(v)+' un',n:1,tot:1}],['Pop. inicial',{t:'Pop. inicial',f:l=>popPov(l),fmt:v=>nf(v)+' un',n:1,tot:1}],
   ['Sobrev.',{t:'Sobrev.',f:l=>l.sobrev_estat,fmt:v=>pc(v),n:1,p:v=>pc(v)}],['Sobrev. rest.',{t:'Sobrev. rest.',f:l=>l.sobrev_rest??null,fmt:v=>pc(v),n:1,p:v=>pc(v)}],
   ['Custo em cultivo',{t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1}],['Custo total',{t:'Custo total',f:l=>custoTotalL(l),...fR,tot:1}],['Custo/kg',{t:'Custo/kg',f:l=>{const m=PAINEL.cu||'kg';if(m==='kg')return ind(l).ckg;const p=+l.populacao_atual||0;return p?(+l.custo_total||0)/p*(m==='m'?1000:1):null},n:1,dec:4,fmt:v=>v==null?'-':(PAINEL.cu==='un'?'R$ '+nf(v,4):rs(v))}],
   ['Faturamento esperado',{t:'Faturamento esperado',f:l=>ind(l).fat,...fR,tot:1,fmt:(v,r)=>r&&r._id?'<a href="#" class="pz" data-id="'+esc(r._id)+'" title="Ajustar preço/kg">'+rs(v)+'</a><small class="pcx">'+rs(r.preco_kg)+'/kg'+(+r.imposto_pct?' · −'+nf(r.imposto_pct,1)+'%':'')+'</small>':rs(v)}],
@@ -2918,7 +2916,7 @@ function telaLotes(el){
   tabela(el,{titulo:'Lotes',acoes:'<button class="btn ok" id="nl">+ Novo lote</button>',linhas:()=>all('lote').filter(l=>l.os_status!=='Lote pai'),
    filtros:[{k:'st',t:'Status',f:l=>l.os_status,ini:['Povoado']},{k:'li',t:'Linha',f:l=>{const t=get('viveiros',l.fk_tanque);return t?(get('linha1',t.fk_linha)||{}).nome_linha:null}},{k:'es',t:'Espécie',f:l=>l.os_especie},{k:'fa',t:'Fase',f:l=>l.os_fase},{k:'fo',t:'Fornecedor',f:l=>nomeP(l.fk_parceiro)}],
    colunas:[{t:'Tanque',f:l=>nomeT(l.fk_tanque)},{t:'Lote',f:l=>l.nome_lote,fmt:(v)=>'<span class="lk">'+esc(v)+'</span>'},{t:'Status',f:l=>l.os_status,fmt:v=>tg(v,{Povoado:'t-ok',Vendido:'t-az',Inativo:'t-cz'})},{t:'Povoamento',f:l=>d10(l.data_povoamento_tanque),...fDt},{t:'Cultivo (dias)',f:l=>l.os_status==='Povoado'?ind(l).dc:null,...fN()},
-    {t:'Pop. inicial',f:l=>popIniMP(l),...fN(),tot:1},{t:'Pop. atual',f:l=>+l.populacao_atual||0,...fN(),tot:1},{t:'Sobrev.',f:l=>l.sobrev_estat,fmt:v=>pc(v),n:1,p:v=>pc(v)},{t:'Biometria (g)',f:l=>+l.biometria||0,...fN(1)},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(1),tot:1},
+    {t:'Pop. inicial',f:l=>popPov(l),...fN(),tot:1},{t:'Pop. atual',f:l=>+l.populacao_atual||0,...fN(),tot:1},{t:'Sobrev.',f:l=>l.sobrev_estat,fmt:v=>pc(v),n:1,p:v=>pc(v)},{t:'Biometria (g)',f:l=>+l.biometria||0,...fN(1)},{t:'Biomassa (kg)',f:l=>+l.biomassa||0,...fN(1),tot:1},
     {t:'Ração (kg)',f:l=>+l.racao_fca||0,...fN(1),tot:1},{t:'FCA',f:l=>ind(l).fca,...fN(2)},{t:'Custo em cultivo',f:l=>+l.custo_total||0,...fR,tot:1},{t:'Custo/kg',f:l=>ind(l).ckg,...fR},{t:'Faturamento esperado',f:l=>ind(l).fat,...fR,tot:1},{t:'Resultado esperado',f:l=>ind(l).res,...fR,tot:1}],
    ord:0,dir:1,onLinha:l=>fichaLote(l)});
   el.querySelector('#nl').onclick=novoLote;
@@ -4709,10 +4707,11 @@ const ativoE=e=>e.ativo!==false;
 const EST_ORDENS=[['Ordem de cadastro',(a,b)=>String(a['Created Date']||'').localeCompare(String(b['Created Date']||''))],['Ordem alfabética',(a,b)=>String(a.nome_estoque).localeCompare(String(b.nome_estoque),'pt')],['Última entrada',(a,b)=>{const x=ultEntrada(a),y=ultEntrada(b);return d10(y?y.data:'').localeCompare(d10(x?x.data:''))}],['Menor estoque',(a,b)=>(+a.quantidade_total||0)-(+b.quantidade_total||0)],['Maior estoque',(a,b)=>(+b.quantidade_total||0)-(+a.quantidade_total||0)]];
 /* situação como etiqueta, igual ao novo Controle de estoque do MP */const icSit=e=>{const s=sit(e);const c=s==='Em estoque'?['#e6f4ea','#2e7d32']:s==='Estoque baixo'?['#fff4d6','#a86b00']:['#fde8ea','#c62828'];return '<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;background:'+c[0]+';color:'+c[1]+';white-space:nowrap">'+s+'</span>'};
 const saldoE=e=>{const q=+e.quantidade_total||0,c=q*(+e.valor_medio||0);if(q<=0.0005)return 0;const v=+e.valor_total;return v>0&&Math.abs(v-c)<=Math.max(1,c*0.01)?v:c}; /* 10/12: valor_total só vale se coerente com quantidade × preço médio */
-/* 27/12: Colunas da lista do Controle de estoque, como no MP (Produto e Ações fixas; "Média de todas as entradas" fica disponível, mas desmarcada, porque o MP não a mostra) */
+/* 27/12: Colunas da lista do Controle de estoque, como no MP (Produto e Ações fixas) */
 /* quantidade como no MP: sem casas decimais quando é inteira (3.000 kg), até 2 quando não é */
 const nfQ=v=>{v=+v||0;return nf(v,Math.abs(v-Math.round(v))>1e-9?2:0)};
-const EST_COL_FIX=['Produto','Ações'],EST_COL_OFF=['Média de todas as entradas (un.)'];
+/* decisão de 20/12: "Média de todas as entradas" fica visível ao lado do Preço médio (só consulta) */
+const EST_COL_FIX=['Produto','Ações'],EST_COL_OFF=[];
 function estCols(C){const cf=ls.get('gp_est_cols',null);const N=C.map(c=>c.t);
   let on=cf&&Array.isArray(cf.on)?cf.on.filter(n=>N.includes(n)):N.filter(n=>!EST_COL_OFF.includes(n));EST_COL_FIX.forEach(n=>{if(N.includes(n)&&!on.includes(n))on.push(n)});
   const ord=cf&&Array.isArray(cf.ordem)?cf.ordem.filter(n=>N.includes(n)).concat(N.filter(n=>!(cf.ordem||[]).includes(n))):N;
