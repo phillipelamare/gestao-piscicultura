@@ -2850,8 +2850,8 @@ function menuFlutuante(btn,itens){
 const lotePrepDe=t=>{if(!t)return null;const l=t.fk_lote_preparo?get('lote',t.fk_lote_preparo):null;return l&&!l.excluido&&l.os_status==='Não povoado'?l:null};
 function garantirLotePrep(t){const l0=lotePrepDe(t);if(l0)return l0;const o={_id:uid(),nome_lote:t.nome_lote_preparo||'-',os_status:'Não povoado',fk_tanque:t._id,fk_tanque_inicial:t._id,data_inicio_preparacao:t.data_inicio_preparacao||hoje(),sobrev_estat:1,custo_total:0,racao_fca:0,populacao_atual:0,biomassa:0};
   salvar('lote',o).catch(()=>{});t.fk_lote_preparo=o._id;salvar('viveiros',t).catch(()=>{});return get('lote',o._id)}
-/* 26/12 (Dr. Phillipe): o ciclo novo do tanque começa no início da preparação; o povoamento de um tanque em preparação não soma outro ciclo */
-const cicloPov=t=>t&&t.os_status==='Em preparação'&&t.ciclo_prep_contado?(+t.ciclo_tanque||0):(+(t&&t.ciclo_tanque)||0)+1;
+/* 26/12 (Dr. Phillipe, decisão final): como o Meu Pescado, o ciclo novo do tanque é contado só no povoamento (inclusive de tanque em preparação); a preparação não soma ciclo */
+const cicloPov=t=>(+(t&&t.ciclo_tanque)||0)+1;
 const custoPrep=t=>{const l=lotePrepDe(t);return l?(+l.custo_total||0):0};
 const lancsPrep=l=>l?['calcario','nutri__o','analiseagua','controleestoque'].flatMap(k=>all(k).filter(r=>String(r.fk_lote)===String(l._id)&&(k!=='controleestoque'))):[];
 const nomeLotePrep=t=>{const l=lotePrepDe(t);return (l&&l.nome_lote)||t.nome_lote_preparo||'-'};
@@ -2888,8 +2888,8 @@ function prepararTanque(){
     const d=F.dados();const L=[...lst.querySelectorAll('.form')].map(x=>({t:valCaixa(x.querySelector('.cx')),nm:cnm.checked?((x.querySelector('input[data-nm]')||{}).value||'').trim():''})).filter(x=>x.t);
     if(!d.data||!L.length)return aviso('Informe a data e ao menos um tanque.',true);
     if(new Set(L.map(x=>x.t)).size<L.length)return aviso('O mesmo tanque foi informado mais de uma vez.',true);
-    for(const x of L){const t=get('viveiros',x.t);const cic=(+t.ciclo_tanque||0)+1;const l=await salvar('lote',{nome_lote:x.nm||'-',ciclo:String(cic),os_status:'Não povoado',fk_tanque:t._id,fk_tanque_inicial:t._id,data_inicio_preparacao:d.data,sobrev_estat:1,custo_total:0,racao_fca:0,populacao_atual:0,biomassa:0});
-      Object.assign(t,{os_status:'Em preparação',data_inicio_preparacao:d.data,nome_lote_preparo:x.nm||null,fk_lote_preparo:l._id,ciclo_tanque:cic,ciclo_prep_contado:true});await salvar('viveiros',t)}
+    for(const x of L){const t=get('viveiros',x.t);const l=await salvar('lote',{nome_lote:x.nm||'-',os_status:'Não povoado',fk_tanque:t._id,fk_tanque_inicial:t._id,data_inicio_preparacao:d.data,sobrev_estat:1,custo_total:0,racao_fca:0,populacao_atual:0,biomassa:0});
+      Object.assign(t,{os_status:'Em preparação',data_inicio_preparacao:d.data,nome_lote_preparo:x.nm||null,fk_lote_preparo:l._id});await salvar('viveiros',t)}
     fechar();aviso(L.length+' tanque(s) em preparação.');PAINEL.modo='prep';PAINEL.vis='lista';ls.set('gp_painel',PAINEL);NAV.re();
   }
 }
